@@ -1,15 +1,17 @@
 "use client";
 
 import { Search, Download, ChevronDown } from "lucide-react";
-import { CATEGORIAS } from "@/lib/categorias";
+import { CATEGORIAS, GRUPOS } from "@/lib/categorias";
 
 interface TicketFiltersProps {
   searchTerm: string;
   estadoFilter: string;
+  grupoFilter: string;
   tipoFilter: string;
   dateFilter: string;
   onSearchChange: (v: string) => void;
   onEstadoChange: (v: string) => void;
+  onGrupoChange: (v: string) => void;
   onTipoChange: (v: string) => void;
   onDateChange: (v: string) => void;
   onExport?: () => void;
@@ -21,10 +23,12 @@ const selectClass =
 export default function TicketFilters({
   searchTerm,
   estadoFilter,
+  grupoFilter,
   tipoFilter,
   dateFilter,
   onSearchChange,
   onEstadoChange,
+  onGrupoChange,
   onTipoChange,
   onDateChange,
   onExport,
@@ -66,17 +70,17 @@ export default function TicketFilters({
         />
       </div>
 
-      {/* Filtro 2: Tipo de incidente */}
+            {/* Filtro 2: Tipo de incidente, primero el grupo */}
       <div className="relative">
         <select
-          value={tipoFilter}
-          onChange={(e) => onTipoChange(e.target.value)}
+          value={grupoFilter}
+          onChange={(e) => onGrupoChange(e.target.value)}
           className={`${selectClass} max-w-[230px]`}
         >
           <option value="Todos">Tipo: Todos</option>
-          {CATEGORIAS.map((c) => (
-            <option key={c.codigo} value={c.codigo}>
-              {c.label}
+          {GRUPOS.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.label}
             </option>
           ))}
         </select>
@@ -86,6 +90,29 @@ export default function TicketFilters({
           className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
         />
       </div>
+
+      {/* Filtro 2b: el problema exacto, solo cuando se eligió un grupo */}
+      {grupoFilter !== "Todos" && (
+        <div className="relative">
+          <select
+            value={tipoFilter}
+            onChange={(e) => onTipoChange(e.target.value)}
+            className={`${selectClass} max-w-[260px]`}
+          >
+            <option value="Todos">Problema: Todos</option>
+            {CATEGORIAS.filter((c) => c.grupo === grupoFilter).map((c) => (
+              <option key={c.codigo} value={c.codigo}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={14}
+            color="#9CA3AF"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          />
+        </div>
+      )}
 
       {/* Filtro 3: Fecha */}
       <div className="relative">

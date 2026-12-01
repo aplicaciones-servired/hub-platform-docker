@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 // Tipos de incidente válidos. Deben coincidir con los códigos de
-// mobile/src/constants/categorias.ts
-// Debe coincidir con los códigos de mobile/src/constants/categorias.ts
+// mobile/src/constants/categorias.ts y web/src/lib/categorias.ts
 export const CATEGORIAS_INCIDENTE = [
   // Problemas con programas o internet
   "aplicativos",
@@ -26,6 +25,29 @@ export const CATEGORIAS_INCIDENTE = [
   "energia",
   "otro_fisico",
 ] as const;
+
+
+// Tipos de cada grupo, para filtrar en el panel por grupo completo
+export const GRUPOS_CATEGORIA = {
+  tecnologico: ["aplicativos", "bloqueo_usuario", "internet_vpn", "otro"],
+  fisico: [
+    "instalacion_equipo",
+    "cambio_hardware",
+    "traslado_corresponsal",
+    "danos_fisicos",
+    "problemas_red",
+    "problemas_comunicacion",
+    "mantenimiento_preventivo",
+    "mto_radios_cctv",
+    "entrega_videos_cctv",
+    "revision_grabacion",
+    "impresoras_pda",
+    "soporte_telecomunicaciones",
+    "baterias",
+    "energia",
+    "otro_fisico",
+  ],
+} as const;
 
 export const uuidParamsSchema = z.object({ id: z.string().uuid("ID inválido") });
 
@@ -85,6 +107,7 @@ export const listIncidentsQuerySchema = {
     estado: z.enum(["pendiente", "en_proceso", "resuelto"]).optional(),
     urgencia: z.enum(["baja", "media", "alta"]).optional(),
      categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
+         grupo: z.enum(["fisico", "tecnologico"]).optional(),
     start: z
       .string()
       .optional()

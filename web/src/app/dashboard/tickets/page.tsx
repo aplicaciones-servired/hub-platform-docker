@@ -37,6 +37,7 @@ export default function TicketsPage() {
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("Todos");
+  const [grupoFilter, setGrupoFilter] = useState("Todos");
   const [tipoFilter, setTipoFilter] = useState("Todos");
   const [dateFilter, setDateFilter] = useState("30d");
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
@@ -89,6 +90,7 @@ export default function TicketsPage() {
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (estadoFilter !== "Todos") params.set("estado", estadoFilter);
     if (tipoFilter !== "Todos") params.set("categoria", tipoFilter);
+    else if (grupoFilter !== "Todos") params.set("grupo", grupoFilter);
 
     const range = getDateRange(dateFilter);
     if (range.start) params.set("start", range.start);
@@ -106,7 +108,7 @@ export default function TicketsPage() {
         logger.error("Error fetching tickets", { error: err instanceof Error ? err.message : err })
       )
       .finally(() => setLoading(false));
-  }, [page, debouncedSearch, estadoFilter, tipoFilter, dateFilter, isTechnicianQueue]);
+  }, [page, debouncedSearch, estadoFilter, grupoFilter, tipoFilter, dateFilter, isTechnicianQueue]);
 
   const fetchStats = useCallback(() => {
     if (!isAdmin) {
@@ -371,6 +373,7 @@ export default function TicketsPage() {
       <TicketFilters
         searchTerm={searchTerm}
         estadoFilter={estadoFilter}
+        grupoFilter={grupoFilter}
         tipoFilter={tipoFilter}
         dateFilter={dateFilter}
         onSearchChange={(v) => {
@@ -381,7 +384,11 @@ export default function TicketsPage() {
           setEstadoFilter(v);
           setPage(1);
         }}
-
+        onGrupoChange={(v) => {
+          setGrupoFilter(v);
+          setTipoFilter("Todos"); // al cambiar de grupo, el problema vuelve a "Todos"
+          setPage(1);
+        }}
         onTipoChange={(v) => {
           setTipoFilter(v);
           setPage(1);

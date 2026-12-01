@@ -7,6 +7,7 @@ import { env } from "../../config/env";
 import { escapeLike } from "../../lib/like";
 import { colombiaDayStart, colombiaDayEnd } from "../../lib/dates";
 import { isAdminRole } from "../../middlewares/admin";
+import { GRUPOS_CATEGORIA } from "./incidents.schema";
 
 type ExpoPushMessage = { to: string } & Record<string, unknown>;
 
@@ -145,6 +146,7 @@ export async function listIncidents(
     const estado = q.estado as string | undefined;
     const urgencia = q.urgencia as string | undefined;
     const categoria = q.categoria as string | undefined;
+    const grupo = q.grupo as keyof typeof GRUPOS_CATEGORIA | undefined;
 
     const conditions = [isNull(incidents.deleted_at)];
 
@@ -186,7 +188,11 @@ export async function listIncidents(
 
     
     if (categoria) {
+      // Un problema exacto
       conditions.push(eq(incidents.categoria, categoria));
+    } else if (grupo) {
+      // Todos los problemas de un grupo (equipos o instalaciones / programas o internet)
+      conditions.push(inArray(incidents.categoria, [...GRUPOS_CATEGORIA[grupo]]));
     }
 
     const whereClause =
