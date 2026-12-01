@@ -18,7 +18,7 @@ const FAQS: FaqItem[] = [
   {
     pregunta: "¿Cómo reporto un problema?",
     respuesta:
-      "1. En Inicio, toca \"Reportar incidente\" y elige el tipo de problema.\n" +
+      "1. En Inicio, toca \"Reportar incidente\" y elige si es un problema con equipos o con programas. Luego toca tu problema.\n" +
       "   También puedes tocar \"Reportar\" en la barra de abajo.\n" +
       "2. Escribe tu nombre completo, tu cédula y revisa tu teléfono.\n" +
       "3. Explica qué pasó, desde cuándo y qué equipo o programa falla.\n" +
@@ -29,7 +29,7 @@ const FAQS: FaqItem[] = [
     respuesta:
       "Depende del tipo de problema:\n\n" +
       TIEMPOS +
-      "\n\nSon tiempos aproximados.",
+      "\n\nSon tiempos aproximados. Los problemas con equipos o instalaciones no tienen un tiempo fijo, porque el técnico debe ir al punto.",
   },
   {
     pregunta: "¿Cómo sé si mi reporte fue recibido?",

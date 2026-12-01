@@ -2,14 +2,29 @@ import { z } from "zod";
 
 // Tipos de incidente válidos. Deben coincidir con los códigos de
 // mobile/src/constants/categorias.ts
+// Debe coincidir con los códigos de mobile/src/constants/categorias.ts
 export const CATEGORIAS_INCIDENTE = [
+  // Problemas con programas o internet
   "aplicativos",
   "bloqueo_usuario",
   "internet_vpn",
+  "otro",
+  // Problemas con equipos o instalaciones
+  "instalacion_equipo",
+  "cambio_hardware",
+  "traslado_corresponsal",
+  "danos_fisicos",
+  "problemas_red",
+  "problemas_comunicacion",
+  "mantenimiento_preventivo",
+  "mto_radios_cctv",
+  "entrega_videos_cctv",
+  "revision_grabacion",
   "impresoras_pda",
+  "soporte_telecomunicaciones",
   "baterias",
   "energia",
-  "otro",
+  "otro_fisico",
 ] as const;
 
 export const uuidParamsSchema = z.object({ id: z.string().uuid("ID inválido") });

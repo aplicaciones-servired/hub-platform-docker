@@ -46,7 +46,7 @@ export default function ReportScreen() {
   const router = useRouter();
   const { user } = useAuth();
     // Si se llega desde el chat, trae el tipo elegido: /reportar?categoria=energia
-  const params = useLocalSearchParams<{ categoria?: string }>();
+  const params = useLocalSearchParams<{ categoria?: string; grupo?: string }>();
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -333,6 +333,7 @@ export default function ReportScreen() {
                   setErrors({ ...errors, categoria: undefined });
               }}
               error={errors.categoria}
+              grupoInicial={params.grupo}
             />
 
                         {/* Instrucciones para escribir una buena descripción */}

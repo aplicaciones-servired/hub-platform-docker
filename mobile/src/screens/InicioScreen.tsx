@@ -17,7 +17,7 @@ import BottomTab from "../components/BottomTab";
 import { api } from "../services/api";
 import { logger } from "../services/logger";
 import { useAuth } from "../contexts/AuthContext";
-import { CATEGORIAS, getCategoriaLabel } from "../constants/categorias";
+import { GRUPOS, getCategoriaLabel } from "../constants/categorias";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../constants/colors";
 import { formatTicketId, formatDate } from "../lib/format";
 
@@ -117,12 +117,12 @@ export default function InicioScreen() {
     Promise.all([pedirUltimoReporte, pedirAvisos]).finally(() => setCargando(false));
   }, [initializing, user, router]);
 
-  // Botones que despliega "Reportar incidente": abren el formulario con el tipo elegido
+  // Botones que despliega "Reportar incidente": abren el formulario con el grupo elegido
   const handleSubmenuPress = useCallback(
     (label: string) => {
-      const categoria = CATEGORIAS.find((c) => c.label === label);
-      if (categoria) {
-        router.push({ pathname: "/reportar", params: { categoria: categoria.codigo } });
+      const grupo = GRUPOS.find((g) => g.titulo === label);
+      if (grupo) {
+        router.push({ pathname: "/reportar", params: { grupo: grupo.id } });
       }
     },
     [router]
