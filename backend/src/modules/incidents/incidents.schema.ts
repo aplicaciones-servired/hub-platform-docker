@@ -106,8 +106,10 @@ export const listIncidentsQuerySchema = {
     assignedOnly: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
     estado: z.enum(["pendiente", "en_proceso", "resuelto"]).optional(),
     urgencia: z.enum(["baja", "media", "alta"]).optional(),
-     categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
-         grupo: z.enum(["fisico", "tecnologico"]).optional(),
+    categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
+    grupo: z.enum(["fisico", "tecnologico"]).optional(),
+        // "sin_asignar" o el id de un técnico
+    asignado: z.union([z.literal("sin_asignar"), z.string().uuid()]).optional(),
     start: z
       .string()
       .optional()

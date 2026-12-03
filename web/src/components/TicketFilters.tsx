@@ -15,6 +15,9 @@ interface TicketFiltersProps {
   onTipoChange: (v: string) => void;
   onDateChange: (v: string) => void;
   onExport?: () => void;
+  asignadoFilter?: string;                               // "Todos", "sin_asignar" o el id de un técnico
+  tecnicos?: { id: string; nombre: string }[];           // Lista para el filtro "Asignado a"
+  onAsignadoChange?: (v: string) => void;                // Si no se pasa, el filtro no se muestra
 }
 
 const selectClass =
@@ -31,6 +34,9 @@ export default function TicketFilters({
   onGrupoChange,
   onTipoChange,
   onDateChange,
+  asignadoFilter = "Todos",
+  tecnicos = [],
+  onAsignadoChange,
   onExport,
 }: TicketFiltersProps) {
   return (
@@ -103,6 +109,29 @@ export default function TicketFilters({
             {CATEGORIAS.filter((c) => c.grupo === grupoFilter).map((c) => (
               <option key={c.codigo} value={c.codigo}>
                 {c.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={14}
+            color="#9CA3AF"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          />
+        </div>
+      )}
+            {/* Filtro: Asignado a (solo en Tickets, para ver los de un técnico) */}
+      {onAsignadoChange && (
+        <div className="relative">
+          <select
+            value={asignadoFilter}
+            onChange={(e) => onAsignadoChange(e.target.value)}
+            className={`${selectClass} max-w-[230px]`}
+          >
+            <option value="Todos">Asignado a: Todos</option>
+            <option value="sin_asignar">Sin asignar</option>
+            {tecnicos.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.nombre}
               </option>
             ))}
           </select>

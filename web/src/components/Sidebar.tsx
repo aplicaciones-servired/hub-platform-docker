@@ -39,8 +39,10 @@ export default function Sidebar({ onLogout }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  // "Tickets técnicos" solo para el técnico: el admin ve todo en "Tickets"
+  // y filtra por técnico con "Asignado a"
   const navItems =
-    user?.rol === "admin" || user?.rol === "tecnico"
+    user?.rol === "tecnico"
       ? [...NAV_ITEMS, { icon: Ticket, label: "Tickets técnicos", path: "/dashboard/tickets?view=technicians" }]
       : NAV_ITEMS;
 

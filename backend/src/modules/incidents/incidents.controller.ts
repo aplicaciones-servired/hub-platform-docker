@@ -147,6 +147,7 @@ export async function listIncidents(
     const urgencia = q.urgencia as string | undefined;
     const categoria = q.categoria as string | undefined;
     const grupo = q.grupo as keyof typeof GRUPOS_CATEGORIA | undefined;
+    const asignado = q.asignado as string | undefined;
 
     const conditions = [isNull(incidents.deleted_at)];
 
@@ -193,6 +194,14 @@ export async function listIncidents(
     } else if (grupo) {
       // Todos los problemas de un grupo (equipos o instalaciones / programas o internet)
       conditions.push(inArray(incidents.categoria, [...GRUPOS_CATEGORIA[grupo]]));
+    }
+
+    
+    // Filtro "Asignado a": tickets sin técnico, o los de un técnico en particular
+    if (asignado === "sin_asignar") {
+      conditions.push(isNull(incidents.tecnico_id));
+    } else if (asignado) {
+      conditions.push(eq(incidents.tecnico_id, asignado));
     }
 
     const whereClause =

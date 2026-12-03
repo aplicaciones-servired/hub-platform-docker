@@ -39,6 +39,7 @@ export default function TicketsPage() {
   const [estadoFilter, setEstadoFilter] = useState("Todos");
   const [grupoFilter, setGrupoFilter] = useState("Todos");
   const [tipoFilter, setTipoFilter] = useState("Todos");
+  const [asignadoFilter, setAsignadoFilter] = useState("Todos");
   const [dateFilter, setDateFilter] = useState("30d");
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
@@ -91,6 +92,7 @@ export default function TicketsPage() {
     if (estadoFilter !== "Todos") params.set("estado", estadoFilter);
     if (tipoFilter !== "Todos") params.set("categoria", tipoFilter);
     else if (grupoFilter !== "Todos") params.set("grupo", grupoFilter);
+    if (!isTechnicianQueue && asignadoFilter !== "Todos") params.set("asignado", asignadoFilter);
 
     const range = getDateRange(dateFilter);
     if (range.start) params.set("start", range.start);
@@ -108,7 +110,7 @@ export default function TicketsPage() {
         logger.error("Error fetching tickets", { error: err instanceof Error ? err.message : err })
       )
       .finally(() => setLoading(false));
-  }, [page, debouncedSearch, estadoFilter, grupoFilter, tipoFilter, dateFilter, isTechnicianQueue]);
+  }, [page, debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, dateFilter, isTechnicianQueue]);
 
   const fetchStats = useCallback(() => {
     if (!isAdmin) {
@@ -395,6 +397,16 @@ export default function TicketsPage() {
         }}
 
         onDateChange={setDateFilter}
+        asignadoFilter={asignadoFilter}
+        tecnicos={technicians}
+        onAsignadoChange={
+          isAdmin && !isTechnicianQueue
+            ? (v) => {
+                setAsignadoFilter(v);
+                setPage(1);
+              }
+            : undefined
+        }
         onExport={handleExport}
       />
 
