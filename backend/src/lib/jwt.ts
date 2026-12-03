@@ -5,7 +5,7 @@ import { env } from "../config/env";
 export interface JwtPayload {
   userId: string;
   documento: string;
-  rol: "user" | "asesor" | "admin" | "tecnico";
+  rol: "user" | "asesor" | "admin" | "tecnico"  | "desarrollador";
   tokenVersion: number;
   /** Scope al que pertenece la sesión ("admin" = dashboard, "user" = mobile) */
   scope?: AuthScope;
