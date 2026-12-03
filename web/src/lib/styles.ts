@@ -20,6 +20,7 @@ export const STATUS_ACTION_COLORS: Record<string, string> = {
 export const ROLE_BADGES: Record<string, string> = {
   admin: "bg-[#25207E] text-white",
   tecnico: "bg-blue-700 text-white",
+  desarrollador: "bg-teal-600 text-white",
   asesor: "bg-amber-100 text-amber-600",
   user: "bg-[#EEEDF8] text-[#25207E]",
 };

@@ -102,7 +102,7 @@ function UserActionsMenu({ user, currentUserId, canManageUsers, canManageAdmins,
 export default function UsersTable({ users, currentUserId, canManageUsers, canManageAdmins, onEdit, onToggleStatus, onResetPassword, onDelete }: UsersTableProps) {
   return (
     <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl overflow-visible">
-      <div className="grid grid-cols-[1fr_100px_110px_120px_120px_60px] bg-[#EEF2FF] dark:bg-gray-800 px-5">
+      <div className="grid grid-cols-[1fr_130px_110px_120px_120px_60px] bg-[#EEF2FF] dark:bg-gray-800 px-5">
         {["USUARIO", "ROL", "ESTADO", "BLOQUEADO POR", "ÚLTIMA ACTIVIDAD", "ACCIONES"].map((col) => (
           <div
             key={col}
@@ -121,7 +121,7 @@ export default function UsersTable({ users, currentUserId, canManageUsers, canMa
       {Array.isArray(users) && users.map((user) => (
         <div
           key={user.id}
-          className="grid grid-cols-[1fr_100px_110px_120px_120px_60px] px-5 border-t border-gray-100 dark:border-gray-700 items-center"
+          className="grid grid-cols-[1fr_130px_110px_120px_120px_60px] px-5 border-t border-gray-100 dark:border-gray-700 items-center"
         >
           <div className="flex items-center gap-3 py-3 px-2">
             <div className="w-9 h-9 rounded-full bg-[#EEEDF8] dark:bg-[rgba(129,140,248,0.15)] flex items-center justify-center text-[var(--brand)] text-[13px] font-semibold font-inter shrink-0">
