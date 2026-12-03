@@ -77,7 +77,7 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
     const conditions: ReturnType<typeof eq>[] = [isNull(users.deleted_at)];
 
     if (rol) {
-      conditions.push(eq(users.rol, rol as "admin" | "user" | "tecnico" | "asesor"));
+      conditions.push(eq(users.rol, rol as "admin" | "user" | "tecnico" | "asesor" | "desarrollador"));
     }
 
     if (search) {
@@ -136,6 +136,7 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
         user: countsMap.user ?? 0,
         tecnico: countsMap.tecnico ?? 0,
         asesor: countsMap.asesor ?? 0,
+        desarrollador: countsMap.desarrollador ?? 0,
       },
     });
   } catch (error) {
@@ -367,7 +368,7 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
     }
 
     await db.transaction(async (tx) => {
-      if (targetUser.rol === "tecnico") {
+      if (targetUser.rol === "tecnico" || targetUser.rol === "desarrollador") {
         await tx
           .update(incidents)
           .set({ tecnico_id: null, updated_at: new Date() })

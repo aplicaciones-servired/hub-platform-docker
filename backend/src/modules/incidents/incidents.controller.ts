@@ -151,7 +151,10 @@ export async function listIncidents(
 
     const conditions = [isNull(incidents.deleted_at)];
 
-    if (req.user!.rol === "tecnico" && q.assignedOnly) {
+    if (req.user!.rol === "desarrollador") {
+      // El desarrollador solo ve los tickets que tiene asignados
+      conditions.push(eq(incidents.tecnico_id, req.user!.userId));
+    } else if (req.user!.rol === "tecnico" && q.assignedOnly) {
       conditions.push(eq(incidents.tecnico_id, req.user!.userId));
     } else if (req.user!.rol !== "admin" && req.user!.rol !== "tecnico") {
       conditions.push(eq(incidents.user_id, req.user!.userId));
@@ -257,6 +260,7 @@ export async function getIncident(
     const canAccessIncident =
       req.user!.rol === "admin" ||
       req.user!.rol === "tecnico" ||
+      (req.user!.rol === "desarrollador" && incident.tecnico_id === req.user!.userId) ||
       incident.user_id === req.user!.userId;
     if (!canAccessIncident) {
       res.status(403).json({ error: "Acceso denegado" });
