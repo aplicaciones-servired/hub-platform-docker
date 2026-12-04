@@ -384,6 +384,41 @@ describe("Incidents Controller", () => {
         agente: "Técnico Dos",
       }));
     });
+    
+    it("records the assignment in the history", async () => {
+      const selectChain = {
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ id: "tech-2", nombre: "Técnico Dos", tecnico_id: "tech-1" }]),
+          }),
+        }),
+      };
+      const updateChain = {
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([{ id: "incident-1", tecnico_id: "tech-2", agente: "Técnico Dos" }]),
+          }),
+        }),
+      };
+      const historyInsertChain = { values: vi.fn().mockResolvedValue([]) };
+      (db.select as ReturnType<typeof vi.fn>).mockReturnValue(selectChain);
+      (db.update as ReturnType<typeof vi.fn>).mockReturnValue(updateChain);
+      (db.insert as ReturnType<typeof vi.fn>).mockReturnValue(historyInsertChain);
+
+      req.user = { userId: "admin-1", rol: "admin" } as any;
+      req.params = { id: "incident-1" };
+      req.body = { tecnico_id: "tech-2" };
+
+      await updateIncident(req as Request, res as Response);
+
+      expect(historyInsertChain.values).toHaveBeenCalledWith(expect.objectContaining({
+        incident_id: "incident-1",
+        de_usuario_id: "tech-1",
+        a_usuario_id: "tech-2",
+        asignado_por_id: "admin-1",
+        tipo: "asignacion",
+      }));
+    });
   });
 
   describe("deleteIncident", () => {

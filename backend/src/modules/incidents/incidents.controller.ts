@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { eq, ilike, or, and, desc, gte, lte, isNotNull, ne, inArray, isNull, sql, getTableColumns } from "drizzle-orm";
 import { db } from "../../db";
-import { incidents, incidentComments, users, messages, pushTokens } from "../../db/schema";
+import { incidents, incidentComments, users, messages, pushTokens, incidentAsignaciones } from "../../db/schema";
 import { logger } from "../../lib/logger";
 import { env } from "../../config/env";
 import { escapeLike } from "../../lib/like";
@@ -330,6 +330,17 @@ export async function updateIncident(
       technician = activeTechnician;
     }
 
+        // Historial: quién tenía el ticket antes de este cambio
+    let previousTecnicoId: string | null = null;
+    if (tecnico_id !== undefined) {
+      const [actual] = await db
+        .select({ tecnico_id: incidents.tecnico_id })
+        .from(incidents)
+        .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+        .limit(1);
+      previousTecnicoId = actual?.tecnico_id ?? null;
+    }
+
     let previousEstado: "pendiente" | "en_proceso" | "resuelto" | undefined;
 
     if (estado) {
@@ -399,6 +410,22 @@ export async function updateIncident(
       }
       res.status(404).json({ error: "Incidente no encontrado" });
       return;
+    }
+
+        // Historial: anotar si cambió la persona asignada
+    const nuevoTecnicoId = tecnico_id ?? null;
+    if (tecnico_id !== undefined && nuevoTecnicoId !== previousTecnicoId) {
+      try {
+        await db.insert(incidentAsignaciones).values({
+          incident_id: id,
+          de_usuario_id: previousTecnicoId,
+          a_usuario_id: nuevoTecnicoId,
+          asignado_por_id: req.user!.userId,
+          tipo: nuevoTecnicoId ? "asignacion" : "desasignacion",
+        });
+      } catch (err) {
+        logger.warn("Assignment history insert failed", { error: (err as Error).message });
+      }
     }
 
     // --- NUEVO: Notificar al técnico cuando se le asigna ---

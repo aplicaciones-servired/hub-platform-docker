@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { eq, ne, and, sql, ilike, or, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../../db";
-import { incidents, users } from "../../db/schema";
+import { incidents, users, incidentAsignaciones } from "../../db/schema";
 import { escapeLike } from "../../lib/like";
 import { isUniqueViolation } from "../../lib/pg";
 import { logger } from "../../lib/logger";
@@ -369,10 +369,24 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
 
     await db.transaction(async (tx) => {
       if (targetUser.rol === "tecnico" || targetUser.rol === "desarrollador") {
-        await tx
+        const liberados = await tx
           .update(incidents)
           .set({ tecnico_id: null, updated_at: new Date() })
-          .where(eq(incidents.tecnico_id, id));
+          .where(eq(incidents.tecnico_id, id))
+          .returning({ id: incidents.id });
+
+        // Historial: anotar que cada ticket quedó sin asignar
+        if (liberados.length > 0) {
+          await tx.insert(incidentAsignaciones).values(
+            liberados.map((t) => ({
+              incident_id: t.id,
+              de_usuario_id: id,
+              a_usuario_id: null,
+              asignado_por_id: req.user!.userId,
+              tipo: "desasignacion",
+            }))
+          );
+        }
       }
 
       await tx

@@ -282,15 +282,19 @@ describe("Users Controller", () => {
         };
         const incidentUpdateChain = {
           set: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([]),
+            where: vi.fn().mockReturnValue({
+              returning: vi.fn().mockResolvedValue([{ id: "incident-1" }]),
+            }),
           }),
         };
+        const historyInsertChain = { values: vi.fn().mockResolvedValue([]) };
         const userUpdateChain = {
           set: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
           }),
         };
         const tx = {
+          insert: vi.fn().mockReturnValue(historyInsertChain),
           update: vi.fn()
             .mockReturnValueOnce(incidentUpdateChain)
             .mockReturnValueOnce(userUpdateChain),
@@ -307,6 +311,14 @@ describe("Users Controller", () => {
         expect(userUpdateChain.set).toHaveBeenCalledWith(expect.objectContaining({
           deleted_at: expect.any(Date),
         }));
+                expect(historyInsertChain.values).toHaveBeenCalledWith([
+          expect.objectContaining({
+            incident_id: "incident-1",
+            de_usuario_id: "tech-1",
+            a_usuario_id: null,
+            tipo: "desasignacion",
+          }),
+        ]);
         expect(jsonMock).toHaveBeenCalledWith({ message: "Usuario eliminado" });
       });
     });
