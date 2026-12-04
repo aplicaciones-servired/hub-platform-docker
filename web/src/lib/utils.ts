@@ -114,6 +114,9 @@ export function getDateRange(filter: string): { start: string; end: string } {
       start = toDateKey(d);
       break;
     }
+        case "all":
+      // "Todos": sin filtro de fecha, muestra todos los tickets
+      return { start: "", end: "" };
     default: {
       const d = new Date(now);
       d.setDate(d.getDate() - 30);
