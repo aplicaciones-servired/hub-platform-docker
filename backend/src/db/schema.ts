@@ -121,6 +121,11 @@ export const incidentComments = pgTable(
     texto: text("texto").notNull(),
     fecha: timestamp("fecha").defaultNow().notNull(),
     edited_at: timestamp("edited_at"),
+        // Chat de seguimiento (fase 2B)
+    autor_id: uuid("autor_id").references(() => users.id),
+    tipo: varchar("tipo", { length: 20 }).notNull().default("mensaje"),
+    interno: boolean("interno").notNull().default(false),
+    imagenes: text("imagenes").array(),
   },
   (table) => [index("incident_comments_incident_id_idx").on(table.incident_id)]
 );
