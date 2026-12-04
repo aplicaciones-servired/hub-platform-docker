@@ -35,7 +35,7 @@ const router = Router();
 
 const incidentsLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 60,
+  max: 300,
   message: { error: "Demasiadas solicitudes. Intenta de nuevo en 1 minuto." },
   standardHeaders: true,
   legacyHeaders: false,
