@@ -7,6 +7,7 @@ import { formatDate, ESTADO_LABELS, formatTicketId } from "@/lib/utils";
 import IncidentPhoto from "@/components/IncidentPhoto";
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface TicketDetailModalProps {
   incident: Incident | null;
@@ -15,6 +16,7 @@ interface TicketDetailModalProps {
 
 export default function TicketDetailModal({ incident, onClose }: TicketDetailModalProps) {
   // 1. Todos los hooks PRIMERO (antes de cualquier return)
+  const { user } = useAuth();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -162,7 +164,7 @@ export default function TicketDetailModal({ incident, onClose }: TicketDetailMod
                           </div>
                           <div className="flex items-center gap-1">
                             <span className="text-[10px] text-gray-400 mr-1">{formatDate(comment.fecha)}</span>
-                            {editingId !== comment.id && (
+                            {editingId !== comment.id && (user?.rol === "admin" || comment.autor === user?.nombre) && (
                               <button
                                 onClick={() => handleEdit(comment)}
                                 className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700"

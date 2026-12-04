@@ -331,7 +331,7 @@ export default function TicketsPage() {
         fechaCierre: inc.fecha_cierre ? formatDateShort(inc.fecha_cierre) : null,
         agente: inc.agente,
         tecnico_id: inc.tecnico_id,
-        canChangeStatus: isAdmin || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
+        canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
       }));
     },
     [incidents, isAdmin, user]

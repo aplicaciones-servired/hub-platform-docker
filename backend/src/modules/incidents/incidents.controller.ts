@@ -308,6 +308,27 @@ export async function updateIncident(
       return;
     }
 
+
+    // Solo el técnico asignado puede cambiar el estado o hacer seguimientos.
+    // El admin puede en cualquier ticket. Asignar lo pueden hacer admin y técnicos.
+    const cambiaContenido =
+      estado !== undefined || solucion !== undefined || imagen_url !== undefined || comentario !== undefined;
+    if (req.user!.rol === "tecnico" && cambiaContenido && tecnico_id !== req.user!.userId) {
+      const [actual] = await db
+        .select({ tecnico_id: incidents.tecnico_id })
+        .from(incidents)
+        .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+        .limit(1);
+      if (!actual) {
+        res.status(404).json({ error: "Incidente no encontrado" });
+        return;
+      }
+      if (actual.tecnico_id !== req.user!.userId) {
+        res.status(403).json({ error: "Solo el técnico asignado puede cambiar el estado o hacer seguimientos de este ticket" });
+        return;
+      }
+    }
+
     let technician: { id: string; nombre: string } | undefined;
     if (tecnico_id !== undefined && tecnico_id !== null) {
       const [activeTechnician] = await db
@@ -532,9 +553,11 @@ export async function addComment(
     }
 
     const canComment =
-      isAdminRole(req.user!.rol) || incident.user_id === req.user!.userId;
+      req.user!.rol === "admin" ||
+      (req.user!.rol === "tecnico" && incident.tecnico_id === req.user!.userId) ||
+      incident.user_id === req.user!.userId;
     if (!canComment) {
-      res.status(403).json({ error: "No puedes comentar incidentes de otros usuarios" });
+      res.status(403).json({ error: "Solo el técnico asignado puede hacer seguimientos de este ticket" });
       return;
     }
 
@@ -1050,7 +1073,7 @@ export async function deleteIncident(
       .limit(1);
 
     const autorActual = user?.nombre || req.user!.documento;
-    const esAdmin = isAdminRole(req.user!.rol);
+        const esAdmin = req.user!.rol === "admin";
 
     if (comment.autor !== autorActual && !esAdmin) {
       res.status(403).json({ error: "Solo puedes editar tus propios comentarios" });

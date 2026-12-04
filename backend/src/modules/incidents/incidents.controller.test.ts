@@ -384,6 +384,26 @@ describe("Incidents Controller", () => {
         agente: "Técnico Dos",
       }));
     });
+
+        it("technician cannot change the status of a ticket assigned to someone else", async () => {
+      const selectChain = {
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ tecnico_id: "tech-2" }]),
+          }),
+        }),
+      };
+      (db.select as ReturnType<typeof vi.fn>).mockReturnValue(selectChain);
+
+      req.user = { userId: "tech-1", rol: "tecnico" } as any;
+      req.params = { id: "incident-1" };
+      req.body = { estado: "en_proceso" };
+
+      await updateIncident(req as Request, res as Response);
+
+      expect(statusMock).toHaveBeenCalledWith(403);
+      expect(db.update).not.toHaveBeenCalled();
+    });
     
     it("records the assignment in the history", async () => {
       const selectChain = {
