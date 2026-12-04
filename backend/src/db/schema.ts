@@ -126,6 +126,29 @@ export const incidentComments = pgTable(
 );
 
 
+// Historial de asignaciones: quién tuvo cada ticket, quién se lo pasó y por qué.
+// tipo: "asignacion" | "escalamiento" | "desasignacion"
+// asignado_por_id vacío = desconocido (tickets viejos, antes de este historial)
+export const incidentAsignaciones = pgTable(
+  "incident_asignaciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    incident_id: uuid("incident_id")
+      .references(() => incidents.id, { onDelete: "cascade" })
+      .notNull(),
+    de_usuario_id: uuid("de_usuario_id").references(() => users.id),
+    a_usuario_id: uuid("a_usuario_id").references(() => users.id),
+    asignado_por_id: uuid("asignado_por_id").references(() => users.id),
+    tipo: varchar("tipo", { length: 20 }).notNull(),
+    motivo: text("motivo"),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("incident_asignaciones_incident_id_idx").on(table.incident_id),
+    index("incident_asignaciones_de_usuario_idx").on(table.de_usuario_id),
+    index("incident_asignaciones_a_usuario_idx").on(table.a_usuario_id),
+  ]
+);
 
 export const puntosVenta = pgTable(
   "puntos_venta",

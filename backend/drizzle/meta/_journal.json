@@ -183,6 +183,13 @@
       "when": 1796326219563,
       "tag": "0025_agregar_rol_desarrollador",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796391502488,
+      "tag": "0026_historial_asignaciones",
+      "breakpoints": true
     }
   ]
 }
