@@ -15,11 +15,13 @@ import {
   unreadCount,
   markSeen,
 } from "./incidents.controller";
+import { listarMensajes, enviarMensaje } from "./mensajes.controller";
 import { validate } from "../../middlewares/validate";
 import {
   createIncidentSchema,
   updateIncidentSchema,
   commentSchema,
+  mensajeSchema,
   listIncidentsQuerySchema,
   statsQuerySchema,
   exportQuerySchema,
@@ -53,6 +55,9 @@ router.get("/", validate(listIncidentsQuerySchema), listIncidents);
 router.get("/:id", validate({ params: uuidParamsSchema }), getIncident);
 router.patch("/:id", adminOnly, validate({ body: updateIncidentSchema, params: uuidParamsSchema }), updateIncident);
 router.delete("/:id", adminOnly, validate({ params: uuidParamsSchema }), deleteIncident);
+// Chat de seguimiento
+router.get("/:id/mensajes", validate({ params: uuidParamsSchema }), listarMensajes);
+router.post("/:id/mensajes", validate({ body: mensajeSchema, params: uuidParamsSchema }), enviarMensaje);
 router.post("/:id/comments", validate({ body: commentSchema, params: uuidParamsSchema }), addComment);
 router.patch(
   "/:id/comments/:commentId",

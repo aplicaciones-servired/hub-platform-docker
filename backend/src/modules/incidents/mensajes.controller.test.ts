@@ -1,0 +1,42 @@
+import { describe, it, expect, vi } from "vitest";
+import { esEquipo, puedeVer, motivoNoPuedeEscribir } from "./mensajes.controller";
+
+vi.mock("../../db", () => ({ db: {} }));
+
+const ticket = { user_id: "punto-1", tecnico_id: "tech-1", estado: "en_proceso" };
+
+describe("chat de seguimiento: permisos", () => {
+  it("admin, técnico y desarrollador son equipo; el punto no", () => {
+    expect(esEquipo("admin")).toBe(true);
+    expect(esEquipo("tecnico")).toBe(true);
+    expect(esEquipo("desarrollador")).toBe(true);
+    expect(esEquipo("user")).toBe(false);
+    expect(esEquipo("asesor")).toBe(false);
+  });
+
+  it("el punto ve solo su propio ticket", () => {
+    expect(puedeVer(ticket, { userId: "punto-1", rol: "user" })).toBe(true);
+    expect(puedeVer(ticket, { userId: "punto-2", rol: "user" })).toBe(false);
+  });
+
+  it("solo el técnico asignado escribe; los demás técnicos solo leen", () => {
+    expect(motivoNoPuedeEscribir(ticket, { userId: "tech-1", rol: "tecnico" })).toBeNull();
+    expect(motivoNoPuedeEscribir(ticket, { userId: "tech-2", rol: "tecnico" })).not.toBeNull();
+    expect(puedeVer(ticket, { userId: "tech-2", rol: "tecnico" })).toBe(true);
+  });
+
+  it("el admin escribe en cualquier ticket abierto", () => {
+    expect(motivoNoPuedeEscribir(ticket, { userId: "admin-1", rol: "admin" })).toBeNull();
+  });
+
+  it("el punto escribe en su ticket mientras esté abierto", () => {
+    expect(motivoNoPuedeEscribir(ticket, { userId: "punto-1", rol: "user" })).toBeNull();
+  });
+
+  it("un ticket resuelto queda cerrado para todos", () => {
+    const resuelto = { ...ticket, estado: "resuelto" };
+    expect(motivoNoPuedeEscribir(resuelto, { userId: "admin-1", rol: "admin" })).not.toBeNull();
+    expect(motivoNoPuedeEscribir(resuelto, { userId: "tech-1", rol: "tecnico" })).not.toBeNull();
+    expect(motivoNoPuedeEscribir(resuelto, { userId: "punto-1", rol: "user" })).not.toBeNull();
+  });
+});

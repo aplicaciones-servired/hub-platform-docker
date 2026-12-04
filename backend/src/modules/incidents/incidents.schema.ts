@@ -88,6 +88,17 @@ export const commentSchema = z.object({
   texto: z.string().min(1, "El comentario es requerido").max(5000),
 });
 
+
+// Chat de seguimiento: un mensaje puede tener texto, fotos (máximo 3) o ambos
+export const mensajeSchema = z.object({
+  texto: z.string().trim().max(5000, "El mensaje no puede superar 5000 caracteres").optional().default(""),
+  imagenes: z
+    .array(z.string().regex(/^incidentes\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/, "Foto inválida"))
+    .max(3, "Máximo 3 fotos por mensaje")
+    .optional(),
+  interno: z.boolean().optional().default(false),
+});
+
 export const listIncidentsQuerySchema = {
   query: z.object({
     page: z

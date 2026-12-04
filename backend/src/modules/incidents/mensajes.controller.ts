@@ -1,0 +1,217 @@
+import { Request, Response } from "express";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { db } from "../../db";
+import { incidents, incidentComments, users } from "../../db/schema";
+import { logger } from "../../lib/logger";
+
+// Chat de seguimiento de un ticket (fase 2B).
+// Los mensajes se guardan en incident_comments; los seguimientos viejos ya son mensajes.
+
+const ROLES_EQUIPO = ["admin", "tecnico", "desarrollador"];
+
+/** Admin, técnicos y desarrolladores: ven los mensajes internos */
+export function esEquipo(rol: string | null | undefined): boolean {
+  return !!rol && ROLES_EQUIPO.includes(rol);
+}
+
+type TicketChat = { user_id: string; tecnico_id: string | null; estado: string };
+type UsuarioChat = { userId: string; rol: string };
+
+/** ¿Puede ver el chat de este ticket? */
+export function puedeVer(ticket: TicketChat, user: UsuarioChat): boolean {
+  if (user.rol === "admin" || user.rol === "tecnico") return true;
+  if (user.rol === "desarrollador") return ticket.tecnico_id === user.userId;
+  return ticket.user_id === user.userId;
+}
+
+/** ¿Puede escribir? Devuelve null si puede, o el motivo si no puede. */
+export function motivoNoPuedeEscribir(ticket: TicketChat, user: UsuarioChat): string | null {
+  if (ticket.estado === "resuelto") return "El ticket está resuelto: el chat está cerrado";
+  if (user.rol === "admin") return null;
+  if (user.rol === "tecnico" || user.rol === "desarrollador") {
+    return ticket.tecnico_id === user.userId
+      ? null
+      : "Solo la persona asignada puede escribir en este ticket";
+  }
+  return ticket.user_id === user.userId ? null : "No puedes escribir en este ticket";
+}
+
+async function buscarTicket(id: string) {
+  const [ticket] = await db
+    .select()
+    .from(incidents)
+    .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+    .limit(1);
+  return ticket;
+}
+
+/** GET /incidents/:id/mensajes */
+export async function listarMensajes(req: Request, res: Response): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const user = req.user!;
+
+    const ticket = await buscarTicket(id);
+    if (!ticket) {
+      res.status(404).json({ error: "Incidente no encontrado" });
+      return;
+    }
+    if (!puedeVer(ticket, user)) {
+      res.status(403).json({ error: "Acceso denegado" });
+      return;
+    }
+
+    const equipo = esEquipo(user.rol);
+
+    const filas = await db
+      .select({
+        id: incidentComments.id,
+        autor: incidentComments.autor,
+        autor_id: incidentComments.autor_id,
+        autor_rol: users.rol,
+        tipo: incidentComments.tipo,
+        interno: incidentComments.interno,
+        texto: incidentComments.texto,
+        imagenes: incidentComments.imagenes,
+        fecha: incidentComments.fecha,
+        edited_at: incidentComments.edited_at,
+      })
+      .from(incidentComments)
+      .leftJoin(users, eq(users.id, incidentComments.autor_id))
+      .where(
+        and(
+          eq(incidentComments.incident_id, id),
+          // El punto nunca recibe los mensajes internos
+          equipo ? undefined : eq(incidentComments.interno, false)
+        )
+      )
+      .orderBy(asc(incidentComments.fecha));
+
+    const mensajes = [
+      // 1. La solicitud del punto siempre es el primer mensaje
+      {
+        id: `solicitud-${ticket.id}`,
+        tipo: "solicitud",
+        autor: ticket.reportante_nombre || ticket.nombre,
+        lado: "punto",
+        es_mio: ticket.user_id === user.userId,
+        interno: false,
+        texto: ticket.descripcion,
+        imagenes: ticket.imagenes ?? [],
+        fecha: ticket.created_at,
+        editado: false,
+      },
+      // 2. Los mensajes del chat (incluidos los seguimientos viejos)
+      ...filas.map((m) => {
+        const delPunto =
+          m.autor_id === ticket.user_id || (m.autor_id === null && m.autor === ticket.nombre);
+        // Al punto, los desarrolladores le aparecen como "Área de Desarrollo"
+        const autor =
+          !equipo && m.autor_rol === "desarrollador" ? "Área de Desarrollo" : m.autor;
+        return {
+          id: m.id,
+          tipo: m.tipo,
+          autor,
+          lado: delPunto ? "punto" : "equipo",
+          es_mio: m.autor_id === user.userId,
+          interno: m.interno,
+          texto: m.texto,
+          imagenes: m.imagenes ?? [],
+          fecha: m.fecha,
+          editado: m.edited_at !== null,
+        };
+      }),
+    ];
+
+    // 3. Tickets viejos: su solución se muestra al final, marcada "Solución"
+    if (ticket.estado === "resuelto" && ticket.solucion && !filas.some((f) => f.tipo === "solucion")) {
+      mensajes.push({
+        id: `solucion-${ticket.id}`,
+        tipo: "solucion",
+        autor: "Solución",
+        lado: "equipo",
+        es_mio: false,
+        interno: false,
+        texto: ticket.solucion,
+        imagenes: [],
+        fecha: ticket.fecha_cierre ?? ticket.updated_at,
+        editado: false,
+      });
+    }
+
+    const motivo = motivoNoPuedeEscribir(ticket, user);
+    res.json({ mensajes, puede_escribir: motivo === null, motivo });
+  } catch (error) {
+    logger.error("List mensajes error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al cargar los mensajes" });
+  }
+}
+
+/** POST /incidents/:id/mensajes  body: { texto, imagenes?, interno? } */
+export async function enviarMensaje(req: Request, res: Response): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const user = req.user!;
+    const { texto, imagenes, interno } = req.body as {
+      texto: string;
+      imagenes?: string[];
+      interno?: boolean;
+    };
+
+    if (!texto && !(imagenes && imagenes.length > 0)) {
+      res.status(400).json({ error: "Escribe un mensaje o adjunta una foto" });
+      return;
+    }
+
+    const ticket = await buscarTicket(id);
+    if (!ticket) {
+      res.status(404).json({ error: "Incidente no encontrado" });
+      return;
+    }
+    if (!puedeVer(ticket, user)) {
+      res.status(403).json({ error: "Acceso denegado" });
+      return;
+    }
+    const motivo = motivoNoPuedeEscribir(ticket, user);
+    if (motivo) {
+      res.status(403).json({ error: motivo });
+      return;
+    }
+
+    const equipo = esEquipo(user.rol);
+    // El punto nunca escribe mensajes internos
+    const esInterno = equipo && interno === true;
+
+    const [autorFila] = await db
+      .select({ nombre: users.nombre })
+      .from(users)
+      .where(eq(users.id, user.userId))
+      .limit(1);
+
+    const [mensaje] = await db
+      .insert(incidentComments)
+      .values({
+        incident_id: id,
+        autor: autorFila?.nombre || user.documento,
+        autor_id: user.userId,
+        texto,
+        imagenes: imagenes && imagenes.length > 0 ? imagenes : null,
+        tipo: esInterno ? "nota_interna" : "mensaje",
+        interno: esInterno,
+      })
+      .returning();
+
+    // El primer mensaje de la persona asignada en un ticket Pendiente lo pasa a En Proceso
+    const pasaAEnProceso =
+      equipo && !esInterno && user.rol !== "admin" && ticket.estado === "pendiente";
+    await db
+      .update(incidents)
+      .set(pasaAEnProceso ? { estado: "en_proceso", updated_at: new Date() } : { updated_at: new Date() })
+      .where(eq(incidents.id, id));
+
+    res.status(201).json(mensaje);
+  } catch (error) {
+    logger.error("Enviar mensaje error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al enviar el mensaje" });
+  }
+}

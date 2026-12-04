@@ -280,7 +280,15 @@ export async function getIncident(
     const comments = await db
       .select()
       .from(incidentComments)
-      .where(eq(incidentComments.incident_id, id))
+      .where(
+        and(
+          eq(incidentComments.incident_id, id),
+          // El punto no recibe los mensajes internos del chat
+          isAdminRole(req.user!.rol) || req.user!.rol === "desarrollador"
+            ? undefined
+            : eq(incidentComments.interno, false)
+        )
+      )
       .orderBy(desc(incidentComments.fecha));
 
     res.json({ ...incident, cerrado_por_nombre, comments });
