@@ -40,17 +40,20 @@ interface SidebarProps {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
-  // "Mis Tickets" solo para el técnico: el admin ve todo en "Tickets"
-  // y filtra por técnico con "Asignado a"
+  // "Mis Tickets": el técnico lo ve además de todo lo demás;
+  // el desarrollador SOLO ve "Mis Tickets". El admin ve todo en "Tickets"
+  const MIS_TICKETS: NavItem = { icon: ClipboardList, label: "Mis Tickets", path: "/dashboard/tickets?view=technicians" };
   const navItems =
-    user?.rol === "tecnico"
-      ? [...NAV_ITEMS, { icon: ClipboardList, label: "Mis Tickets", path: "/dashboard/tickets?view=technicians" }]
-      : NAV_ITEMS;
+    user?.rol === "desarrollador"
+      ? [MIS_TICKETS]
+      : user?.rol === "tecnico"
+        ? [...NAV_ITEMS, MIS_TICKETS]
+        : NAV_ITEMS;
 
   // Número al lado de "Mis Tickets": pendientes + en proceso asignados al técnico
   const [misPendientes, setMisPendientes] = useState(0);
   useEffect(() => {
-    if (user?.rol !== "tecnico") return;
+    if (user?.rol !== "tecnico" && user?.rol !== "desarrollador") return;
     const contar = () =>
       Promise.all([
         api.get<{ total: number }>("/incidents?assignedOnly=true&estado=pendiente&limit=1"),
@@ -86,9 +89,11 @@ interface SidebarProps {
               height={24}
               className="w-auto h-[24px] shrink-0"
             />
+            {user?.rol !== "desarrollador" && (
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300 font-inter whitespace-nowrap">
               Admin Dashboard
             </span>
+            )}
           </div>
         </div>
 

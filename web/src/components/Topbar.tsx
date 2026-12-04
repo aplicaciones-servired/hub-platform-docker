@@ -9,9 +9,11 @@ import HelpModal from "./HelpModal";
 
 interface TopbarProps {
   userName?: string;
+  userRol?: string;
 }
 
-export default function Topbar({ userName }: TopbarProps) {
+export default function Topbar({ userName, userRol }: TopbarProps) {
+  const esDesarrollador = userRol === "desarrollador";
   const pathname = usePathname();
   const router = useRouter();
   const isUsers = pathname === "/dashboard/users";
@@ -28,10 +30,11 @@ export default function Topbar({ userName }: TopbarProps) {
   }, []);
 
   useEffect(() => {
+    if (esDesarrollador) return;
     fetchUnread();
     const interval = setInterval(fetchUnread, 30000);
     return () => clearInterval(interval);
-  }, [fetchUnread]);
+  }, [fetchUnread, esDesarrollador]);
 
   const handleBellClick = useCallback(() => {
     setUnreadCount(0);
@@ -43,6 +46,7 @@ export default function Topbar({ userName }: TopbarProps) {
 
       <div className="flex items-center gap-2 sm:gap-5">
         <div className="ml-auto flex items-center gap-3 sm:gap-5">
+                    {!esDesarrollador && (
           <button
             onClick={handleBellClick}
             className="bg-none border-none cursor-pointer relative p-2 rounded-lg"
@@ -56,20 +60,23 @@ export default function Topbar({ userName }: TopbarProps) {
               </div>
             )}
           </button>
+            )}
 
+          {!esDesarrollador && (
           <button
             onClick={() => setShowHelp(true)}
             className="bg-none border-none cursor-pointer p-2 rounded-lg"
           >
             <HelpCircle size={20} className="text-gray-500 dark:text-gray-400" strokeWidth={2} />
           </button>
+          )}
 
           {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
 
           <div className="hidden sm:block w-px h-6 bg-gray-200" />
 
           <span className="hidden sm:inline text-[13px] font-semibold text-gray-700 dark:text-gray-200 font-inter">
-            User - {userName || "xxxxxx"}
+            {esDesarrollador ? "Área de Desarrollo" : "User"} - {userName || "xxxxxx"}
           </span>
 
           {isUsers && (

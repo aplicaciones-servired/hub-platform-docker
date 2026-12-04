@@ -32,7 +32,7 @@ export default function DashboardLayout({
     <div className="flex min-h-screen">
       <Sidebar onLogout={logout} />
       <div className="flex-1 flex flex-col ml-[var(--sidebar-width)]">
-        <Topbar userName={user.nombre} />
+        <Topbar userName={user.nombre} userRol={user.rol} />
         <main className="flex-1 pt-[72px]">{children}</main>
       </div>
     </div>

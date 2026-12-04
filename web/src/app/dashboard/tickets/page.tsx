@@ -407,7 +407,7 @@ export default function TicketsPage() {
               }
             : undefined
         }
-        onExport={handleExport}
+        onExport={isAdmin ? handleExport : undefined}
       />
 
       {/* Table */}

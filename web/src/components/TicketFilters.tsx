@@ -162,12 +162,15 @@ export default function TicketFilters({
         />
       </div>
 
+      {onExport && (
       <button
         onClick={onExport}
         className="w-9 h-9 flex items-center justify-center border border-[#E5E7EB] dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 cursor-pointer"
       >
         <Download size={16} color="#6B7280" strokeWidth={2} />
+        
       </button>
+            )}
     </div>
   );
 }
