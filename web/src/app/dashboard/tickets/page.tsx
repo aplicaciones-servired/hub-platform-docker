@@ -40,7 +40,12 @@ export default function TicketsPage() {
   const [grupoFilter, setGrupoFilter] = useState("Todos");
   const [tipoFilter, setTipoFilter] = useState("Todos");
   const [asignadoFilter, setAsignadoFilter] = useState("Todos");
-  const [dateFilter, setDateFilter] = useState("30d");
+  // Mis Tickets empieza en "Todos" (lo pendiente, sea viejo o nuevo);
+  // Gestión de Tickets empieza en "Últimos 30 días"
+  const [dateFilter, setDateFilter] = useState(isTechnicianQueue ? "all" : "30d");
+  useEffect(() => {
+    setDateFilter(isTechnicianQueue ? "all" : "30d");
+  }, [isTechnicianQueue]);
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
   const [stats, setStats] = useState({ pendientes: 0, enProceso: 0, resueltos: 0 });
