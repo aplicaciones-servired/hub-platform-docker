@@ -334,7 +334,7 @@ export default function TicketsPage() {
         canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
       }));
     },
-    [incidents, isAdmin, user]
+    [incidents, user]
   );
 
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
@@ -440,7 +440,10 @@ export default function TicketsPage() {
       {selectedIncident && (
         <TicketDetailModal
           incident={selectedIncident}
-          onClose={() => setSelectedIncident(null)}
+          onClose={() => {
+            setSelectedIncident(null);
+            fetchTickets();
+          }}
         />
       )}
 

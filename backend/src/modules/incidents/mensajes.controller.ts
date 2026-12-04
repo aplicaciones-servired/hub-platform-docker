@@ -128,7 +128,7 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
       mensajes.push({
         id: `solucion-${ticket.id}`,
         tipo: "solucion",
-        autor: "Solución",
+        autor: ticket.agente || "Soporte",
         lado: "equipo",
         es_mio: false,
         interno: false,
@@ -201,9 +201,8 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
       })
       .returning();
 
-    // El primer mensaje de la persona asignada en un ticket Pendiente lo pasa a En Proceso
-    const pasaAEnProceso =
-      equipo && !esInterno && user.rol !== "admin" && ticket.estado === "pendiente";
+    // El primer mensaje del equipo (admin o persona asignada) en un ticket Pendiente lo pasa a En Proceso
+    const pasaAEnProceso = equipo && !esInterno && ticket.estado === "pendiente";
     await db
       .update(incidents)
       .set(pasaAEnProceso ? { estado: "en_proceso", updated_at: new Date() } : { updated_at: new Date() })

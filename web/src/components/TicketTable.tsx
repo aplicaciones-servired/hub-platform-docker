@@ -134,7 +134,7 @@ function ActionMenu({
                 className="w-full flex items-center justify-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200"
               >
                 <Eye size={16} />
-                Ver detalle
+                Ver detalle y Seguimiento
               </button>
 
               {canAssign && (
@@ -193,7 +193,7 @@ function ActionMenu({
                 </section>
               )}
 
-             {canChangeStatus && (
+             {canChangeStatus && safeStatus !== "resuelto" && (
                 <section>
                   <h3 className="mb-2 text-sm font-semibold text-gray-800 dark:text-gray-100">Cambiar estado</h3>
 
@@ -201,18 +201,13 @@ function ActionMenu({
                     <div className="flex flex-wrap gap-2">
                     {statusOptions
   .filter((option) => {
-    if ((safeStatus === "en_proceso" || safeStatus === "resuelto") && option.value === "pendiente") {
+    if (safeStatus === "en_proceso" && option.value === "pendiente") {
       return false;
     }
     return option.value !== safeStatus;
   })
   .map((option) => {
     const Icon = option.icon;
-    const isReabrir = safeStatus === "resuelto" && option.value === "en_proceso";
-    const buttonLabel = isReabrir ? "Reabrir Ticket" : option.label;
-    // Si es "Reabrir Ticket", envía "pendiente" en lugar de "en_proceso"
-    const targetStatus = isReabrir ? "pendiente" : option.value;
-
     return (
       <button
         key={option.value}
@@ -220,28 +215,17 @@ function ActionMenu({
           if (option.value === "resuelto" && onResolve) {
             onResolve(ticketId);
           } else {
-            onStatusChange(ticketId, targetStatus);
+            onStatusChange(ticketId, option.value);
           }
           setOpen(false);
         }}
         className={`flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm ${option.color}`}
       >
         <Icon size={14} />
-        {buttonLabel}
+        {option.label}
       </button>
     );
   })}
-                      {/* BOTÓN DE SEGUIMIENTO */}
-                      <button
-                        onClick={() => {
-                          setPendingStatus(safeStatus);
-                          setShowCommentInput(true);
-                        }}
-                        className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-300"
-                      >
-                        <MessageSquare size={14} />
-                        Agregar Seguimiento
-                      </button>
                     </div>
                   ) : (
                     <div className="mt-2 p-3 border rounded-lg bg-gray-50 dark:bg-gray-800">

@@ -301,7 +301,7 @@ export async function getIncident(
 const VALID_TRANSITIONS: Record<string, string[]> = {
   pendiente: ["en_proceso", "resuelto"],
   en_proceso: ["resuelto"],
-  resuelto: ["pendiente", "en_proceso"], 
+  resuelto: [], // un ticket resuelto queda cerrado: no se reabre 
 };
 export async function updateIncident(
   req: Request,
