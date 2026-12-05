@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { eq, ilike, or, and, desc, gte, lte, isNotNull, ne, inArray, isNull, sql, getTableColumns } from "drizzle-orm";
+import { eq, ilike, or, and, desc, gte, lte, isNotNull, ne, inArray, isNull, sql, getTableColumns, type SQL } from "drizzle-orm";
 import { db } from "../../db";
 import { incidents, incidentComments, users, messages, pushTokens, incidentAsignaciones } from "../../db/schema";
 import { logger } from "../../lib/logger";
@@ -133,6 +133,77 @@ export async function createIncident(
   }
 }
 
+/**
+ * Filtros de la tabla de tickets. Los usan la lista (listIncidents) y la
+ * exportación a Excel (exportIncidents), para que el Excel traiga siempre
+ * lo mismo que se ve en pantalla.
+ */
+export function condicionesDeFiltro(
+  q: Record<string, unknown>,
+  user: { rol: string; userId: string }
+): SQL[] {
+  const search = q.search as string | undefined;
+  const estado = q.estado as string | undefined;
+  const urgencia = q.urgencia as string | undefined;
+  const categoria = q.categoria as string | undefined;
+  const grupo = q.grupo as keyof typeof GRUPOS_CATEGORIA | undefined;
+  const asignado = q.asignado as string | undefined;
+
+  const conditions: SQL[] = [isNull(incidents.deleted_at)];
+
+  if (user.rol === "desarrollador") {
+    // El desarrollador solo ve los tickets que tiene asignados
+    conditions.push(eq(incidents.tecnico_id, user.userId));
+  } else if (user.rol === "tecnico" && q.assignedOnly) {
+    conditions.push(eq(incidents.tecnico_id, user.userId));
+  } else if (user.rol !== "admin" && user.rol !== "tecnico") {
+    conditions.push(eq(incidents.user_id, user.userId));
+  }
+
+  if (q.start && q.end) {
+    conditions.push(gte(incidents.created_at, colombiaDayStart(q.start as string)));
+    conditions.push(lte(incidents.created_at, colombiaDayEnd(q.end as string)));
+  }
+
+  if (search) {
+    const hexChars = search.replace(/[^A-Fa-f0-9]/g, "").toLowerCase();
+    const term = escapeLike(search);
+    conditions.push(
+      or(
+        hexChars.length >= 4 ? sql`replace(${incidents.id}::text, '-', '') ILIKE ${`%${escapeLike(hexChars)}`}` : sql`1=0`,
+        ilike(incidents.nombre, `%${term}%`),
+        ilike(incidents.punto_venta, `%${term}%`),
+        ilike(incidents.descripcion, `%${term}%`)
+      ) ?? sql`1=0`
+    );
+  }
+
+  if (estado) {
+    conditions.push(eq(incidents.estado, estado as "pendiente" | "en_proceso" | "resuelto"));
+  }
+
+  if (urgencia) {
+    conditions.push(eq(incidents.urgencia, urgencia as "baja" | "media" | "alta"));
+  }
+
+  if (categoria) {
+    // Un problema exacto
+    conditions.push(eq(incidents.categoria, categoria));
+  } else if (grupo) {
+    // Todos los problemas de un grupo (equipos o instalaciones / programas o internet)
+    conditions.push(inArray(incidents.categoria, [...GRUPOS_CATEGORIA[grupo]]));
+  }
+
+  // Filtro "Asignado a": tickets sin técnico, o los de un técnico en particular
+  if (asignado === "sin_asignar") {
+    conditions.push(isNull(incidents.tecnico_id));
+  } else if (asignado) {
+    conditions.push(eq(incidents.tecnico_id, asignado));
+  }
+
+  return conditions;
+}
+
 export async function listIncidents(
   req: Request,
   res: Response
@@ -142,70 +213,7 @@ export async function listIncidents(
     const page = q.page as number;
     const limit = q.limit as number;
     const offset = (page - 1) * limit;
-    const search = q.search as string | undefined;
-    const estado = q.estado as string | undefined;
-    const urgencia = q.urgencia as string | undefined;
-    const categoria = q.categoria as string | undefined;
-    const grupo = q.grupo as keyof typeof GRUPOS_CATEGORIA | undefined;
-    const asignado = q.asignado as string | undefined;
-
-    const conditions = [isNull(incidents.deleted_at)];
-
-    if (req.user!.rol === "desarrollador") {
-      // El desarrollador solo ve los tickets que tiene asignados
-      conditions.push(eq(incidents.tecnico_id, req.user!.userId));
-    } else if (req.user!.rol === "tecnico" && q.assignedOnly) {
-      conditions.push(eq(incidents.tecnico_id, req.user!.userId));
-    } else if (req.user!.rol !== "admin" && req.user!.rol !== "tecnico") {
-      conditions.push(eq(incidents.user_id, req.user!.userId));
-    }
-
-    if (q.start && q.end) {
-      conditions.push(gte(incidents.created_at, colombiaDayStart(q.start as string)));
-      conditions.push(lte(incidents.created_at, colombiaDayEnd(q.end as string)));
-    }
-
-    if (search) {
-      const hexChars = search.replace(/[^A-Fa-f0-9]/g, "").toLowerCase();
-      const term = escapeLike(search);
-      conditions.push(
-        or(
-          hexChars.length >= 4 ? sql`replace(${incidents.id}::text, '-', '') ILIKE ${`%${escapeLike(hexChars)}`}` : sql`1=0`,
-          ilike(incidents.nombre, `%${term}%`),
-          ilike(incidents.punto_venta, `%${term}%`),
-          ilike(incidents.descripcion, `%${term}%`)
-        ) ?? sql`1=0`
-      );
-    }
-
-    if (estado) {
-      conditions.push(
-        eq(incidents.estado, estado as "pendiente" | "en_proceso" | "resuelto")
-      );
-    }
-
-    if (urgencia) {
-      conditions.push(
-        eq(incidents.urgencia, urgencia as "baja" | "media" | "alta")
-      );
-    }
-
-    
-    if (categoria) {
-      // Un problema exacto
-      conditions.push(eq(incidents.categoria, categoria));
-    } else if (grupo) {
-      // Todos los problemas de un grupo (equipos o instalaciones / programas o internet)
-      conditions.push(inArray(incidents.categoria, [...GRUPOS_CATEGORIA[grupo]]));
-    }
-
-    
-    // Filtro "Asignado a": tickets sin técnico, o los de un técnico en particular
-    if (asignado === "sin_asignar") {
-      conditions.push(isNull(incidents.tecnico_id));
-    } else if (asignado) {
-      conditions.push(eq(incidents.tecnico_id, asignado));
-    }
+    const conditions = condicionesDeFiltro(q, req.user!);
 
     const whereClause =
       conditions.length > 0 ? and(...conditions) : undefined;
@@ -635,23 +643,12 @@ export async function exportIncidents(
   res: Response
 ): Promise<void> {
   try {
-    const start = req.validatedQuery?.start as string | undefined;
-    const end = req.validatedQuery?.end as string | undefined;
-    const limit = Number(req.validatedQuery?.limit ?? 1000);
-    const page = Number(req.validatedQuery?.page ?? 1);
+    const q = req.validatedQuery!;
+    const limit = Number(q.limit ?? 1000);
+    const page = Number(q.page ?? 1);
     const offset = (page - 1) * limit;
-    const conditions = [isNull(incidents.deleted_at)];
-
-    if (req.user!.rol === "tecnico" && req.validatedQuery?.assignedOnly) {
-      conditions.push(eq(incidents.tecnico_id, req.user!.userId));
-    }
-
-    if (start) {
-      conditions.push(gte(incidents.created_at, colombiaDayStart(start)));
-    }
-    if (end) {
-      conditions.push(lte(incidents.created_at, colombiaDayEnd(end)));
-    }
+    // Los mismos filtros de la tabla: el Excel trae lo mismo que se ve en pantalla
+    const conditions = condicionesDeFiltro(q, req.user!);
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 

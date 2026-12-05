@@ -87,21 +87,31 @@ export default function TicketsPage() {
       .finally(() => setTechniciansLoading(false));
   }, [isAdmin]);
 
+  // Filtros activos en la pantalla. Los usan la tabla y el Excel,
+  // así el Excel trae exactamente lo que se ve (en todas las páginas).
+  const filtrosActuales = useCallback((): Record<string, string | undefined> => {
+    const range = getDateRange(dateFilter);
+    return {
+      assignedOnly: isTechnicianQueue ? "true" : undefined,
+      search: debouncedSearch || undefined,
+      estado: estadoFilter !== "Todos" ? estadoFilter : undefined,
+      // Un tipo exacto manda sobre el grupo completo
+      categoria: tipoFilter !== "Todos" ? tipoFilter : undefined,
+      grupo: tipoFilter === "Todos" && grupoFilter !== "Todos" ? grupoFilter : undefined,
+      asignado: !isTechnicianQueue && asignadoFilter !== "Todos" ? asignadoFilter : undefined,
+      start: range.start || undefined,
+      end: range.end || undefined,
+    };
+  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, dateFilter, isTechnicianQueue]);
+
   const fetchTickets = useCallback(() => {
     setLoading(true);
     const params = new URLSearchParams();
     params.set("page", String(page));
     params.set("limit", String(LIMIT));
-    if (isTechnicianQueue) params.set("assignedOnly", "true");
-    if (debouncedSearch) params.set("search", debouncedSearch);
-    if (estadoFilter !== "Todos") params.set("estado", estadoFilter);
-    if (tipoFilter !== "Todos") params.set("categoria", tipoFilter);
-    else if (grupoFilter !== "Todos") params.set("grupo", grupoFilter);
-    if (!isTechnicianQueue && asignadoFilter !== "Todos") params.set("asignado", asignadoFilter);
-
-    const range = getDateRange(dateFilter);
-    if (range.start) params.set("start", range.start);
-    if (range.end) params.set("end", range.end);
+    for (const [clave, valor] of Object.entries(filtrosActuales())) {
+      if (valor) params.set(clave, valor);
+    }
 
     api
       .get<{ items: IncidentItem[]; total: number }>(
@@ -115,7 +125,7 @@ export default function TicketsPage() {
         logger.error("Error fetching tickets", { error: err instanceof Error ? err.message : err })
       )
       .finally(() => setLoading(false));
-  }, [page, debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, dateFilter, isTechnicianQueue]);
+  }, [page, filtrosActuales]);
 
   const fetchStats = useCallback(() => {
     if (!isAdmin) {
@@ -239,14 +249,11 @@ export default function TicketsPage() {
   );
 
   const handleExport = useCallback(async () => {
-    const range = getDateRange(dateFilter);
+    const range = getDateRange(dateFilter); // para el nombre del archivo
     let items: IncidentItem[] = [];
     try {
-      items = await obtenerTicketsExportacion<IncidentItem>({
-        start: range.start,
-        end: range.end,
-        assignedOnly: isTechnicianQueue ? "true" : undefined,
-      });
+      // Los mismos filtros de la tabla: estado, tipo o grupo, asignado, búsqueda y fecha
+      items = await obtenerTicketsExportacion<IncidentItem>(filtrosActuales());
     } catch (err) {
       logger.error("Export incidents error", { error: (err as Error).message });
       return;
@@ -307,7 +314,7 @@ export default function TicketsPage() {
     a.click();
     URL.revokeObjectURL(url);
     showToast(`Exportación lista: ${items.length} tickets`);
-  }, [dateFilter, isTechnicianQueue, showToast]);
+  }, [filtrosActuales, dateFilter, showToast]);
 
   const mappedTickets = useMemo(
     () => {
