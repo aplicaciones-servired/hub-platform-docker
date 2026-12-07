@@ -28,6 +28,8 @@ export default function TicketsPage() {
   const searchParams = useSearchParams();
   const isTechnicianQueue = searchParams.get("view") === "technicians";
   const isAdmin = isAdminRole(user?.rol);
+    const esDesarrollador = user?.rol === "desarrollador";
+  const [soloSueltos, setSoloSueltos] = useState(false);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [technicians, setTechnicians] = useState<{ id: string; nombre: string; documento: string }[]>([]);
   const [techniciansLoading, setTechniciansLoading] = useState(false);
@@ -92,7 +94,9 @@ export default function TicketsPage() {
   const filtrosActuales = useCallback((): Record<string, string | undefined> => {
     const range = getDateRange(dateFilter);
     return {
-      assignedOnly: isTechnicianQueue ? "true" : undefined,
+      // El desarrollador ve todos los que pasaron por el área (no solo los actuales)
+      assignedOnly: isTechnicianQueue && !esDesarrollador ? "true" : undefined,
+      sueltos: esDesarrollador && soloSueltos ? "true" : undefined,
       search: debouncedSearch || undefined,
       estado: estadoFilter !== "Todos" ? estadoFilter : undefined,
       // Un tipo exacto manda sobre el grupo completo
@@ -102,7 +106,7 @@ export default function TicketsPage() {
       start: range.start || undefined,
       end: range.end || undefined,
     };
-  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, dateFilter, isTechnicianQueue]);
+  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos]);
 
   const fetchTickets = useCallback(() => {
     setLoading(true);
@@ -219,6 +223,20 @@ export default function TicketsPage() {
       showToast("Ticket resuelto");
     },
     [fetchTickets, fetchStats, showToast]
+  );
+
+  const handleDevolver = useCallback(
+    async (ticketId: string, motivo: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/devolver`, { motivo });
+        showToast("Ticket devuelto");
+        fetchTickets();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo devolver el ticket", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [fetchTickets, showToast, showAlert]
   );
 
   const handleSendToDesarrollo = useCallback(
@@ -354,6 +372,7 @@ export default function TicketsPage() {
         tecnico_id: inc.tecnico_id,
         enAreaDesarrollo: inc.en_area_desarrollo,
         devueltoDesarrollo: inc.devuelto_desarrollo,
+        atendidoPor: inc.atendido_por_nombre ?? null,
         canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
       }));
     },
@@ -368,10 +387,12 @@ export default function TicketsPage() {
       <div className="flex items-start justify-between mb-7">
         <div>
           <h1 className="text-[42px] font-bold text-gray-900 dark:text-white font-inter leading-tight">
-            {isTechnicianQueue ? "Mis Tickets" : "Gestión de Tickets"}
+            {esDesarrollador ? "Tickets de Desarrollo" : isTechnicianQueue ? "Mis Tickets" : "Gestión de Tickets"}
           </h1>
           <p className="mt-1.5 text-sm text-[#6B7280] dark:text-gray-400 font-inter max-w-[650px]">
-            {isTechnicianQueue
+            {esDesarrollador
+              ? "Tickets enviados al Área de Desarrollo. Cualquier desarrollador puede atenderlos; el primero que escribe queda como \"Atendido por\"."
+              : isTechnicianQueue
               ? isAdmin
                 ? "Consulte todos los tickets y revise el técnico asignado a cada uno."
                 : "Consulta y gestiona los tickets que te han sido asignados."
@@ -438,6 +459,21 @@ export default function TicketsPage() {
         onExport={isAdmin ? handleExport : undefined}
       />
 
+              {esDesarrollador && (
+        <label className="mb-4 inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={soloSueltos}
+            onChange={(e) => {
+              setSoloSueltos(e.target.checked);
+              setPage(1);
+            }}
+            className="w-4 h-4"
+          />
+          Ver solo los sueltos (ningún desarrollador los ha tomado)
+        </label>
+      )}
+
       {/* Table */}
       <TicketTable
         tickets={mappedTickets}
@@ -446,6 +482,8 @@ export default function TicketsPage() {
         onAssignAgent={handleAssignAgent}
         onResolve={handleResolve}
         onSendToDesarrollo={isAdmin ? handleSendToDesarrollo : undefined}
+                modoDesarrollo={esDesarrollador}
+        onDevolver={esDesarrollador ? handleDevolver : undefined}
         technicians={technicians}
         canAssign={isAdmin}
         techniciansLoading={techniciansLoading}
@@ -480,6 +518,7 @@ export default function TicketsPage() {
           })()}
           onClose={() => setResolvingTicket(null)}
           onResolved={handleResolved}
+          desdeDesarrollo={esDesarrollador}
         />
       )}
 

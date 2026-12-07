@@ -22,8 +22,9 @@ interface TicketRow {
   fechaCierre: string | null;
   agente?: string | null;
   tecnico_id?: string | null;
-    enAreaDesarrollo?: boolean;
+  enAreaDesarrollo?: boolean;
   devueltoDesarrollo?: boolean;
+  atendidoPor?: string | null;
   canChangeStatus?: boolean;
 }
 
@@ -40,7 +41,9 @@ interface TicketTableProps {
   onViewDetail: (ticketId: string) => void;
   onAssignAgent: (ticketId: string, technicianId: string | null) => void;
   onResolve?: (ticketId: string) => void;
-    onSendToDesarrollo?: (ticketId: string, motivo: string) => void;
+  onSendToDesarrollo?: (ticketId: string, motivo: string) => void;
+  modoDesarrollo?: boolean;
+  onDevolver?: (ticketId: string, motivo: string) => void;
   technicians?: Technician[];
   canAssign?: boolean;
   canChangeStatus?: boolean;
@@ -64,6 +67,8 @@ function ActionMenu({
   onResolve,
   enAreaDesarrollo,
   onSendToDesarrollo,
+  modoDesarrollo,
+  onDevolver,
 }: {
   ticketId: string;
   currentStatus: string;
@@ -78,8 +83,10 @@ function ActionMenu({
   onViewDetail: (id: string) => void;
   onAssignAgent: (id: string, technicianId: string | null) => void;
   onResolve?: (id: string) => void;
-    enAreaDesarrollo?: boolean;
+  enAreaDesarrollo?: boolean;
   onSendToDesarrollo?: (id: string, motivo: string) => void;
+  modoDesarrollo?: boolean;
+  onDevolver?: (id: string, motivo: string) => void;
 }) {
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
@@ -87,6 +94,7 @@ function ActionMenu({
   const [open, setOpen] = useState(false);
     const [showMotivo, setShowMotivo] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [showDevolver, setShowDevolver] = useState(false);
 
   const statusOptions = [
     { label: "Pendiente", value: "pendiente", icon: Clock, color: STATUS_ACTION_COLORS.pendiente },
@@ -145,6 +153,69 @@ function ActionMenu({
                 <Eye size={16} />
                 Ver detalle y Seguimiento
               </button>
+
+              
+              {/* Área de Desarrollo: resolver o devolver (solo mientras el ticket esté en el área) */}
+              {modoDesarrollo && enAreaDesarrollo && safeStatus !== "resuelto" && (
+                <section className="space-y-2">
+                  <button
+                    onClick={() => {
+                      onResolve?.(ticketId);
+                      setOpen(false);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 rounded-lg border border-green-200 bg-green-50 py-2.5 text-sm font-medium text-green-700"
+                  >
+                    <CheckCircle size={16} />
+                    Marcar como resuelto
+                  </button>
+
+                  {onDevolver && !showDevolver && (
+                    <button
+                      onClick={() => setShowDevolver(true)}
+                      className="w-full flex items-center justify-center gap-2 rounded-lg border border-orange-200 bg-orange-50 py-2.5 text-sm font-medium text-orange-700"
+                    >
+                      Devolver ticket
+                    </button>
+                  )}
+
+                  {onDevolver && showDevolver && (
+                    <div className="rounded-lg border border-orange-200 bg-orange-50 p-3">
+                      <p className="text-xs font-semibold text-orange-900 mb-2">
+                        ¿Por qué lo devuelves? (Obligatorio)
+                      </p>
+                      <textarea
+                        value={motivo}
+                        onChange={(e) => setMotivo(e.target.value)}
+                        className="w-full h-20 p-2 rounded border text-sm outline-none resize-none dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+                        placeholder="Ej: No es un error del sistema, es del equipo físico"
+                      />
+                      <div className="flex justify-end gap-2 mt-2">
+                        <button
+                          onClick={() => {
+                            setShowDevolver(false);
+                            setMotivo("");
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-200 rounded"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          onClick={() => {
+                            onDevolver(ticketId, motivo.trim());
+                            setShowDevolver(false);
+                            setMotivo("");
+                            setOpen(false);
+                          }}
+                          disabled={motivo.trim().length < 3}
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-orange-600 rounded disabled:opacity-40"
+                        >
+                          Devolver
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {canAssign && (
                 <section>
@@ -348,6 +419,8 @@ export default function TicketTable({
   onAssignAgent,
   onResolve,
     onSendToDesarrollo,
+      modoDesarrollo = false,
+  onDevolver,
   technicians = [],
   canAssign = false,
   canChangeStatus = false,
@@ -357,7 +430,7 @@ export default function TicketTable({
   return (
     <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl overflow-visible">
       <div className="grid grid-cols-[90px_minmax(150px,1fr)_120px_110px_140px_100px_100px_90px] bg-[#EEF2FF] dark:bg-gray-800 px-5">
-        {["ID TICKET", "ASUNTO", "TIPO", "SOLICITANTE", "ESTADO", "ASIGNADO A", "CREADO", "CIERRE", "ACCIONES"].map(
+        {["ID TICKET", "ASUNTO", "TIPO", "SOLICITANTE", "ESTADO", modoDesarrollo ? "ATENDIDO POR" : "ASIGNADO A", "CREADO", "CIERRE", "ACCIONES"].map(
           (col) => (
             <div
               key={col}
@@ -415,9 +488,25 @@ export default function TicketTable({
           </div>
 
           <div className="py-3 px-2">
-            {ticket.devueltoDesarrollo ? (
+            {modoDesarrollo ? (
+              ticket.enAreaDesarrollo ? (
+                ticket.atendidoPor ? (
+                  <span className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter" title={ticket.atendidoPor}>
+                    {ticket.atendidoPor}
+                  </span>
+                ) : (
+                  <span className="inline-block px-2 py-[3px] rounded-full text-[11px] font-semibold font-inter bg-green-100 text-green-700">
+                    Suelto
+                  </span>
+                )
+              ) : (
+                <span className="inline-block px-2 py-[3px] rounded-full text-[11px] font-semibold font-inter bg-gray-100 text-gray-600">
+                  {ticket.devueltoDesarrollo ? "Devuelto" : "Fuera del área"}
+                </span>
+              )
+            ) : ticket.devueltoDesarrollo ? (
               <span className="inline-block px-2 py-[3px] rounded-full text-[11px] font-semibold font-inter bg-orange-100 text-orange-700">
-                Devuelto por Desarrollo
+                Devuelto
               </span>
             ) : (
               <span
@@ -458,6 +547,8 @@ export default function TicketTable({
               onResolve={onResolve}
                             enAreaDesarrollo={ticket.enAreaDesarrollo}
               onSendToDesarrollo={onSendToDesarrollo}
+                            modoDesarrollo={modoDesarrollo}
+              onDevolver={onDevolver}
             />
           </div>
         </div>

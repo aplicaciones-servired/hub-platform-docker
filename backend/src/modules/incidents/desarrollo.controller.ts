@@ -12,7 +12,7 @@ import { TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
 // nunca a un desarrollador por nombre. Cualquiera de ellos puede escribir.
 
 export const AREA_DESARROLLO = "Área de Desarrollo";
-export const TIPO_DEVOLUCION = "devolucion_desarrollo";
+export const TIPO_DEVOLUCION = "devolucion_area"; // máximo 20 letras (columna tipo)
 
 async function buscarTicket(id: string) {
   const [ticket] = await db

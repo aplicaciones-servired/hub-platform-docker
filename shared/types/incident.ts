@@ -20,6 +20,7 @@ export interface Incident {
     en_area_desarrollo?: boolean;
   devuelto_desarrollo?: boolean;
   atendido_por_id?: string | null;
+    atendido_por_nombre?: string | null;
   solucion: string | null;
   imagen_url: string | null;
   cerrado_por: string | null;
