@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare } from "lucide-react";
+import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2  } from "lucide-react";
 import { STATUS_ACTION_COLORS } from "@/lib/styles";
 import { formatTicketId } from "@/lib/utils";
 
@@ -22,6 +22,8 @@ interface TicketRow {
   fechaCierre: string | null;
   agente?: string | null;
   tecnico_id?: string | null;
+    enAreaDesarrollo?: boolean;
+  devueltoDesarrollo?: boolean;
   canChangeStatus?: boolean;
 }
 
@@ -38,6 +40,7 @@ interface TicketTableProps {
   onViewDetail: (ticketId: string) => void;
   onAssignAgent: (ticketId: string, technicianId: string | null) => void;
   onResolve?: (ticketId: string) => void;
+    onSendToDesarrollo?: (ticketId: string, motivo: string) => void;
   technicians?: Technician[];
   canAssign?: boolean;
   canChangeStatus?: boolean;
@@ -59,6 +62,8 @@ function ActionMenu({
   onViewDetail,
   onAssignAgent,
   onResolve,
+  enAreaDesarrollo,
+  onSendToDesarrollo,
 }: {
   ticketId: string;
   currentStatus: string;
@@ -73,11 +78,15 @@ function ActionMenu({
   onViewDetail: (id: string) => void;
   onAssignAgent: (id: string, technicianId: string | null) => void;
   onResolve?: (id: string) => void;
+    enAreaDesarrollo?: boolean;
+  onSendToDesarrollo?: (id: string, motivo: string) => void;
 }) {
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   const [comentario, setComentario] = useState("");
   const [open, setOpen] = useState(false);
+    const [showMotivo, setShowMotivo] = useState(false);
+  const [motivo, setMotivo] = useState("");
 
   const statusOptions = [
     { label: "Pendiente", value: "pendiente", icon: Clock, color: STATUS_ACTION_COLORS.pendiente },
@@ -190,6 +199,58 @@ function ActionMenu({
                       Quitar asignación
                     </button>
                   )}
+
+
+                  {/* Área de Desarrollo: se envía al equipo, nunca a un desarrollador por nombre */}
+                  {onSendToDesarrollo && !enAreaDesarrollo && safeStatus !== "resuelto" && (
+                    <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50 dark:bg-teal-950/30 dark:border-teal-800 p-3">
+                      {!showMotivo ? (
+                        <button
+                          onClick={() => setShowMotivo(true)}
+                          className="flex w-full items-center gap-2 text-sm font-medium text-teal-800 dark:text-teal-200"
+                        >
+                          <Code2 size={16} />
+                          Área de Desarrollo
+                        </button>
+                      ) : (
+                        <div>
+                          <p className="text-xs font-semibold text-teal-900 dark:text-teal-100 mb-2">
+                            ¿Por qué lo envías al Área de Desarrollo? (Obligatorio)
+                          </p>
+                          <textarea
+                            value={motivo}
+                            onChange={(e) => setMotivo(e.target.value)}
+                            className="w-full h-20 p-2 rounded border text-sm outline-none resize-none dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+                            placeholder="Ej: El aplicativo muestra un error al facturar"
+                          />
+                          <div className="flex justify-end gap-2 mt-2">
+                            <button
+                              onClick={() => {
+                                setShowMotivo(false);
+                                setMotivo("");
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-200 rounded"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              onClick={() => {
+                                onSendToDesarrollo(ticketId, motivo.trim());
+                                setShowMotivo(false);
+                                setMotivo("");
+                                setOpen(false);
+                              }}
+                              disabled={motivo.trim().length < 3}
+                              className="px-3 py-1.5 text-xs font-medium text-white bg-teal-600 rounded disabled:opacity-40"
+                            >
+                              Enviar al Área de Desarrollo
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                 </section>
               )}
 
@@ -286,6 +347,7 @@ export default function TicketTable({
   onViewDetail,
   onAssignAgent,
   onResolve,
+    onSendToDesarrollo,
   technicians = [],
   canAssign = false,
   canChangeStatus = false,
@@ -353,12 +415,18 @@ export default function TicketTable({
           </div>
 
           <div className="py-3 px-2">
-            <span
-              className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter"
-              title={ticket.agente || "Sin asignar"}
-            >
-              {ticket.agente || "Sin asignar"}
-            </span>
+            {ticket.devueltoDesarrollo ? (
+              <span className="inline-block px-2 py-[3px] rounded-full text-[11px] font-semibold font-inter bg-orange-100 text-orange-700">
+                Devuelto por Desarrollo
+              </span>
+            ) : (
+              <span
+                className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter"
+                title={ticket.agente || "Sin asignar"}
+              >
+                {ticket.agente || "Sin asignar"}
+              </span>
+            )}
           </div>
 
           <div className="py-3 px-2">
@@ -388,6 +456,8 @@ export default function TicketTable({
               onViewDetail={onViewDetail}
               onAssignAgent={onAssignAgent}
               onResolve={onResolve}
+                            enAreaDesarrollo={ticket.enAreaDesarrollo}
+              onSendToDesarrollo={onSendToDesarrollo}
             />
           </div>
         </div>

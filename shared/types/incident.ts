@@ -17,6 +17,9 @@ export interface Incident {
   estado: IncidentStatus;
   agente: string | null;
   tecnico_id?: string | null;
+    en_area_desarrollo?: boolean;
+  devuelto_desarrollo?: boolean;
+  atendido_por_id?: string | null;
   solucion: string | null;
   imagen_url: string | null;
   cerrado_por: string | null;

@@ -10,7 +10,7 @@ import IncidentPhoto from "@/components/IncidentPhoto";
 
 interface Mensaje {
   id: string;
-  tipo: "solicitud" | "mensaje" | "nota_interna" | "solucion" | "observacion";
+  tipo: "solicitud" | "mensaje" | "nota_interna" | "solucion" | "observacion"| "aviso";
   autor: string;
   lado: "punto" | "equipo";
   es_mio: boolean;
@@ -156,6 +156,16 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
         )}
 
         {chat?.mensajes.map((m) => {
+          // Avisos del sistema (ej. "Tu ticket fue escalado..."): centrados en gris
+          if (m.tipo === "aviso") {
+            return (
+              <div key={m.id} className="flex justify-center">
+                <span className="max-w-[90%] rounded-full bg-gray-200 dark:bg-gray-800 px-3 py-1 text-center text-[11px] text-gray-600 dark:text-gray-300">
+                  {m.texto} · {formatHora(m.fecha)}
+                </span>
+              </div>
+            );
+          }
           const aLaDerecha = m.lado === "equipo";
           const editable = m.es_mio && m.tipo !== "solicitud" && m.tipo !== "solucion" && chat.puede_escribir;
           const estilo = m.interno
