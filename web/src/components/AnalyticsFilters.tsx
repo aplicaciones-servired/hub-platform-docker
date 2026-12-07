@@ -1037,8 +1037,10 @@ async function handleExportPDF(
     }
   };
 
-  const title = (text: string) => {
-    checkPage(14);
+  // reservar = espacio que necesita lo que viene justo después (p. ej. una tabla),
+  // para que el título no quede solo al final de una página
+  const title = (text: string, reservar = 0) => {
+    checkPage(14 + reservar);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
     doc.setTextColor(37, 32, 126);
@@ -1065,6 +1067,70 @@ async function handleExportPDF(
     doc.text(lines, margin, y);
     y += lines.length * 4.5 + 2;
   };
+
+  // Tabla con encabezado azul y filas alternas. Si no cabe, pasa a la página
+  // siguiente y repite el encabezado; nunca deja el encabezado solo al final.
+  const ALTO_ENCABEZADO = 7;
+  const ALTO_FILA = 6.5;
+  const tabla = (opciones: {
+    columnas: { titulo: string; ancho: number }[]; // ancho = fracción de contentW
+    filas: string[][];
+    fontSize?: number;
+    padding?: number;
+    negrita?: number[]; // columnas en negrita
+    total?: string[]; // fila TOTAL gris al final
+    espacioDespues?: number;
+  }) => {
+    const { columnas, filas, fontSize = 9, padding = 2, negrita = [], total, espacioDespues = 4 } = opciones;
+
+    const encabezado = () => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(fontSize);
+      doc.setFillColor(37, 32, 126);
+      doc.setTextColor(255, 255, 255);
+      // Primero el fondo completo y luego los textos: en jsPDF el color del
+      // texto cambia el de relleno, y los rectángulos siguientes saldrían blancos
+      doc.rect(margin, y, contentW, ALTO_ENCABEZADO, "F");
+      let x = margin;
+      columnas.forEach((col) => {
+        doc.text(col.titulo, x + padding, y + 5);
+        x += contentW * col.ancho;
+      });
+      y += ALTO_ENCABEZADO;
+    };
+
+    const fila = (valores: string[], fondo: [number, number, number] | null, todoNegrita: boolean) => {
+      // Si la fila no cabe: página nueva y se repite el encabezado
+      if (y + ALTO_FILA > 280) {
+        doc.addPage();
+        y = 20;
+        encabezado();
+      }
+      if (fondo) {
+        doc.setFillColor(...fondo);
+        doc.rect(margin, y, contentW, ALTO_FILA, "F");
+      }
+      doc.setFontSize(fontSize);
+      doc.setTextColor(40, 40, 40);
+      let x = margin;
+      valores.forEach((v, j) => {
+        doc.setFont("helvetica", todoNegrita || negrita.includes(j) ? "bold" : "normal");
+        doc.text(v, x + padding, y + 4.5);
+        x += contentW * columnas[j].ancho;
+      });
+      y += ALTO_FILA;
+    };
+
+    // El encabezado arranca solo si caben él y al menos 2 filas
+    checkPage(ALTO_ENCABEZADO + ALTO_FILA * Math.min(2, filas.length || 1));
+    encabezado();
+    filas.forEach((valores, i) => fila(valores, i % 2 === 0 ? [238, 237, 248] : null, false));
+    if (total) fila(total, [242, 242, 242], true);
+    y += espacioDespues;
+  };
+
+  // Espacio para un título + el encabezado y 2 filas de su tabla
+  const RESERVA_TABLA = ALTO_ENCABEZADO + ALTO_FILA * 2;
 
     // Pie de página + guardar (se usa al final y también cuando no hay datos)
   const finalizar = () => {
@@ -1140,7 +1206,7 @@ async function handleExportPDF(
   );
 
   // ── 2. Métricas Generales ──
-  title("2. Métricas Generales del Período");
+  title("2. Métricas Generales del Período", RESERVA_TABLA);
   const metricsRows = [
     ["Incidentes reportados", String(total)],
     ["Pendientes", `${estadoMap.pendiente} (${pct(estadoMap.pendiente)}%)`],
@@ -1156,69 +1222,27 @@ async function handleExportPDF(
     ["Tasa de resolución", `${pct(estadoMap.resuelto)}%`],
   ];
 
-  // Tabla simple
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setFillColor(37, 32, 126);
-  doc.setTextColor(255, 255, 255);
-  doc.rect(margin, y, contentW * 0.55, 7, "F");
-  doc.rect(margin + contentW * 0.55, y, contentW * 0.45, 7, "F");
-  doc.text("Métrica", margin + 2, y + 5);
-  doc.text("Valor", margin + contentW * 0.55 + 2, y + 5);
-  y += 7;
-
-  metricsRows.forEach((row, i) => {
-    checkPage(7);
-    if (i % 2 === 0) {
-      doc.setFillColor(238, 237, 248);
-      doc.rect(margin, y, contentW, 6.5, "F");
-    }
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(40, 40, 40);
-    doc.text(row[0], margin + 2, y + 4.5);
-    doc.setFont("helvetica", "bold");
-    doc.text(row[1], margin + contentW * 0.55 + 2, y + 4.5);
-    y += 6.5;
+  tabla({
+    columnas: [
+      { titulo: "Métrica", ancho: 0.55 },
+      { titulo: "Valor", ancho: 0.45 },
+    ],
+    filas: metricsRows,
+    negrita: [1],
   });
-  y += 4;
 
   // ── 3. Punto de Venta ──
-  title("3. Distribución por Punto de Venta");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setFillColor(37, 32, 126);
-  doc.setTextColor(255, 255, 255);
-  doc.rect(margin, y, contentW * 0.5, 7, "F");
-  doc.rect(margin + contentW * 0.5, y, contentW * 0.25, 7, "F");
-  doc.rect(margin + contentW * 0.75, y, contentW * 0.25, 7, "F");
-  doc.text("Punto de Venta", margin + 2, y + 5);
-  doc.text("Cantidad", margin + contentW * 0.5 + 2, y + 5);
-  doc.text("%", margin + contentW * 0.75 + 2, y + 5);
-  y += 7;
-
-  pvSorted.forEach(([name, count], i) => {
-    checkPage(7);
-    if (i % 2 === 0) {
-      doc.setFillColor(238, 237, 248);
-      doc.rect(margin, y, contentW, 6.5, "F");
-    }
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(40, 40, 40);
-    doc.text(name, margin + 2, y + 4.5);
-    doc.text(String(count), margin + contentW * 0.5 + 2, y + 4.5);
-    doc.text(`${pct(count)}%`, margin + contentW * 0.75 + 2, y + 4.5);
-    y += 6.5;
+  title("3. Distribución por Punto de Venta", RESERVA_TABLA);
+  tabla({
+    columnas: [
+      { titulo: "Punto de Venta", ancho: 0.5 },
+      { titulo: "Cantidad", ancho: 0.25 },
+      { titulo: "%", ancho: 0.25 },
+    ],
+    filas: pvSorted.map(([name, count]) => [name, String(count), `${pct(count)}%`]),
+    total: ["TOTAL", String(total), "100%"],
+    espacioDespues: 3.5,
   });
-  // Total
-  doc.setFillColor(242, 242, 242);
-  doc.rect(margin, y, contentW, 6.5, "F");
-  doc.setFont("helvetica", "bold");
-  doc.text("TOTAL", margin + 2, y + 4.5);
-  doc.text(String(total), margin + contentW * 0.5 + 2, y + 4.5);
-  doc.text("100%", margin + contentW * 0.75 + 2, y + 4.5);
-  y += 10;
 
   if (pvSorted[0] && pct(pvSorted[0][1]) >= 50) {
         small(
@@ -1227,80 +1251,38 @@ async function handleExportPDF(
   }
 
   // ── 4. Por Estado ──
-  title("4. Distribución por Estado");
-  const estados = [
+  title("4. Distribución por Estado", RESERVA_TABLA);
+  const estados: [string, number][] = [
     ["Pendiente", estadoMap.pendiente],
     ["En Proceso", estadoMap.en_proceso],
     ["Resuelto", estadoMap.resuelto],
   ];
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setFillColor(37, 32, 126);
-  doc.setTextColor(255, 255, 255);
-  doc.rect(margin, y, contentW * 0.5, 7, "F");
-  doc.rect(margin + contentW * 0.5, y, contentW * 0.25, 7, "F");
-  doc.rect(margin + contentW * 0.75, y, contentW * 0.25, 7, "F");
-  doc.text("Estado", margin + 2, y + 5);
-  doc.text("Cantidad", margin + contentW * 0.5 + 2, y + 5);
-  doc.text("%", margin + contentW * 0.75 + 2, y + 5);
-  y += 7;
-
-  estados.forEach(([name, count], i) => {
-    checkPage(7);
-    if (i % 2 === 0) {
-      doc.setFillColor(238, 237, 248);
-      doc.rect(margin, y, contentW, 6.5, "F");
-    }
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(40, 40, 40);
-    doc.text(String(name), margin + 2, y + 4.5);
-    doc.text(String(count), margin + contentW * 0.5 + 2, y + 4.5);
-    doc.text(`${pct(count as number)}%`, margin + contentW * 0.75 + 2, y + 4.5);
-    y += 6.5;
+  tabla({
+    columnas: [
+      { titulo: "Estado", ancho: 0.5 },
+      { titulo: "Cantidad", ancho: 0.25 },
+      { titulo: "%", ancho: 0.25 },
+    ],
+    filas: estados.map(([name, count]) => [name, String(count), `${pct(count)}%`]),
+    espacioDespues: 6,
   });
-  y += 6;
 
   // ── 5. Por Agente ──
-  title("5. Resumen por Técnico");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setFillColor(37, 32, 126);
-  doc.setTextColor(255, 255, 255);
+  title("5. Resumen por Técnico", RESERVA_TABLA);
   const cols = [0.28, 0.12, 0.14, 0.14, 0.12, 0.2];
-  let x = margin;
-  ["Técnico", "Pend.", "Proceso", "Res.", "Total", "T. Promedio"].forEach((h, i) => {
-    doc.rect(x, y, contentW * cols[i], 7, "F");
-    doc.text(h, x + 1.5, y + 5);
-    x += contentW * cols[i];
-  });
-  y += 7;
-
-  agRows.forEach((row, i) => {
-    checkPage(7);
-    if (i % 2 === 0) {
-      doc.setFillColor(238, 237, 248);
-      doc.rect(margin, y, contentW, 6.5, "F");
-    }
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(40, 40, 40);
-    x = margin;
-    const vals = [
+  tabla({
+    columnas: ["Técnico", "Pend.", "Proceso", "Res.", "Total", "T. Promedio"].map((titulo, i) => ({ titulo, ancho: cols[i] })),
+    filas: agRows.map((row) => [
       row.ag,
       String(row.p),
       String(row.ep),
       String(row.r),
       String(row.total),
       row.prom !== null ? fmtDuracion(Math.round(row.prom)) : "—",
-    ];
-    vals.forEach((v, j) => {
-      doc.text(v, x + 1.5, y + 4.5);
-      x += contentW * cols[j];
-    });
-    y += 6.5;
+    ]),
+    fontSize: 8,
+    padding: 1.5,
   });
-  y += 4;
 
   // Análisis de agentes
   const mejorAgente = agRows
@@ -1323,41 +1305,20 @@ async function handleExportPDF(
   }
 
   // ── 6. Evolución Diaria ──
-  title("6. Evolución Diaria");
+  title("6. Evolución Diaria", areaData.length > 0 ? RESERVA_TABLA : 0);
   if (areaData.length > 0) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setFillColor(37, 32, 126);
-    doc.setTextColor(255, 255, 255);
     const evoCols = [0.25, 0.18, 0.18, 0.18, 0.21];
-    x = margin;
-    ["Fecha", "Creados", "Resueltos", "Netos", "Acumulado"].forEach((h, i) => {
-      doc.rect(x, y, contentW * evoCols[i], 7, "F");
-      doc.text(h, x + 1.5, y + 5);
-      x += contentW * evoCols[i];
-    });
-    y += 7;
-
     let running = 0;
-    areaData.forEach((d, i) => {
-      checkPage(7);
-      const netos = d.trafico - d.conversiones;
-      running += netos;
-      if (i % 2 === 0) {
-        doc.setFillColor(238, 237, 248);
-        doc.rect(margin, y, contentW, 6.5, "F");
-      }
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(40, 40, 40);
-      x = margin;
-      [d.name, String(d.trafico), String(d.conversiones), String(netos), String(running)].forEach((v, j) => {
-        doc.text(v, x + 1.5, y + 4.5);
-        x += contentW * evoCols[j];
-      });
-      y += 6.5;
+    tabla({
+      columnas: ["Fecha", "Creados", "Resueltos", "Netos", "Acumulado"].map((titulo, i) => ({ titulo, ancho: evoCols[i] })),
+      filas: areaData.map((d) => {
+        const netos = d.trafico - d.conversiones;
+        running += netos;
+        return [d.name, String(d.trafico), String(d.conversiones), String(netos), String(running)];
+      }),
+      fontSize: 8,
+      padding: 1.5,
     });
-    y += 4;
 
     body(
       `El acumulado neto final del período es de ${sumCreated - sumResolved} incidentes (${sumCreated} creados – ${sumResolved} resueltos).`
