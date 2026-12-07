@@ -221,6 +221,20 @@ export default function TicketsPage() {
     [fetchTickets, fetchStats, showToast]
   );
 
+  const handleSendToDesarrollo = useCallback(
+    async (ticketId: string, motivo: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/desarrollo`, { motivo });
+        showToast("Ticket enviado al Área de Desarrollo");
+        fetchTickets();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo enviar al Área de Desarrollo", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [fetchTickets, showToast, showAlert]
+  );
+
   const handleAssignAgent = useCallback(
     async (ticketId: string, technicianId: string | null) => {
       try {
@@ -338,6 +352,8 @@ export default function TicketsPage() {
         fechaCierre: inc.fecha_cierre ? formatDateShort(inc.fecha_cierre) : null,
         agente: inc.agente,
         tecnico_id: inc.tecnico_id,
+        enAreaDesarrollo: inc.en_area_desarrollo,
+        devueltoDesarrollo: inc.devuelto_desarrollo,
         canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
       }));
     },
@@ -429,6 +445,7 @@ export default function TicketsPage() {
         onViewDetail={handleViewDetail}
         onAssignAgent={handleAssignAgent}
         onResolve={handleResolve}
+        onSendToDesarrollo={isAdmin ? handleSendToDesarrollo : undefined}
         technicians={technicians}
         canAssign={isAdmin}
         techniciansLoading={techniciansLoading}

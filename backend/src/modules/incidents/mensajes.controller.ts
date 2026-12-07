@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "../../db";
-import { incidents, incidentComments, users } from "../../db/schema";
+import { incidents, incidentComments, incidentAsignaciones, users } from "../../db/schema";
 import { logger } from "../../lib/logger";
 
 // Chat de seguimiento de un ticket (fase 2B).
@@ -14,13 +14,37 @@ export function esEquipo(rol: string | null | undefined): boolean {
   return !!rol && ROLES_EQUIPO.includes(rol);
 }
 
-type TicketChat = { user_id: string; tecnico_id: string | null; estado: string };
+type TicketChat = {
+  user_id: string;
+  tecnico_id: string | null;
+  estado: string;
+  en_area_desarrollo: boolean;
+};
 type UsuarioChat = { userId: string; rol: string };
 
+/** Tipo del historial cuando un ticket se envía al Área de Desarrollo */
+export const TIPO_ENVIO_DESARROLLO = "envio_desarrollo";
+
+/** ¿El ticket fue enviado alguna vez al Área de Desarrollo? (aunque ya lo hayan devuelto o resuelto) */
+export async function pasoPorDesarrollo(incidentId: string): Promise<boolean> {
+  const [fila] = await db
+    .select({ id: incidentAsignaciones.id })
+    .from(incidentAsignaciones)
+    .where(
+      and(
+        eq(incidentAsignaciones.incident_id, incidentId),
+        eq(incidentAsignaciones.tipo, TIPO_ENVIO_DESARROLLO)
+      )
+    )
+    .limit(1);
+  return !!fila;
+}
+
 /** ¿Puede ver el chat de este ticket? */
-export function puedeVer(ticket: TicketChat, user: UsuarioChat): boolean {
+export function puedeVer(ticket: TicketChat, user: UsuarioChat, pasoPorElArea = false): boolean {
   if (user.rol === "admin" || user.rol === "tecnico") return true;
-  if (user.rol === "desarrollador") return ticket.tecnico_id === user.userId;
+  // El Área de Desarrollo ve los tickets que tiene ahora y los que pasaron por ella
+  if (user.rol === "desarrollador") return ticket.en_area_desarrollo || pasoPorElArea;
   return ticket.user_id === user.userId;
 }
 
@@ -28,9 +52,14 @@ export function puedeVer(ticket: TicketChat, user: UsuarioChat): boolean {
 export function motivoNoPuedeEscribir(ticket: TicketChat, user: UsuarioChat): string | null {
   if (ticket.estado === "resuelto") return "El ticket está resuelto: el chat está cerrado";
   if (user.rol === "admin") return null;
-  if (user.rol === "tecnico" || user.rol === "desarrollador") {
-    return ticket.tecnico_id === user.userId
-      ? null
+  if (user.rol === "desarrollador") {
+    // Cualquier desarrollador escribe mientras el ticket esté en el área
+    return ticket.en_area_desarrollo ? null : "Este ticket ya no está en el Área de Desarrollo";
+  }
+  if (user.rol === "tecnico") {
+    if (ticket.tecnico_id === user.userId) return null;
+    return ticket.en_area_desarrollo
+      ? "El ticket está en el Área de Desarrollo"
       : "Solo la persona asignada puede escribir en este ticket";
   }
   return ticket.user_id === user.userId ? null : "No puedes escribir en este ticket";
@@ -56,7 +85,8 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
       res.status(404).json({ error: "Incidente no encontrado" });
       return;
     }
-    if (!puedeVer(ticket, user)) {
+    const pasoPorElArea = user.rol === "desarrollador" && (await pasoPorDesarrollo(id));
+    if (!puedeVer(ticket, user, pasoPorElArea)) {
       res.status(403).json({ error: "Acceso denegado" });
       return;
     }
@@ -168,10 +198,6 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
       res.status(404).json({ error: "Incidente no encontrado" });
       return;
     }
-    if (!puedeVer(ticket, user)) {
-      res.status(403).json({ error: "Acceso denegado" });
-      return;
-    }
     const motivo = motivoNoPuedeEscribir(ticket, user);
     if (motivo) {
       res.status(403).json({ error: motivo });
@@ -201,12 +227,12 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
       })
       .returning();
 
+    const cambios: Partial<typeof incidents.$inferInsert> = { updated_at: new Date() };
     // El primer mensaje del equipo (admin o persona asignada) en un ticket Pendiente lo pasa a En Proceso
-    const pasaAEnProceso = equipo && !esInterno && ticket.estado === "pendiente";
-    await db
-      .update(incidents)
-      .set(pasaAEnProceso ? { estado: "en_proceso", updated_at: new Date() } : { updated_at: new Date() })
-      .where(eq(incidents.id, id));
+    if (equipo && !esInterno && ticket.estado === "pendiente") cambios.estado = "en_proceso";
+    // El primer desarrollador que escribe "toma" el ticket (para "Atendido por" y el filtro "Sueltos")
+    if (user.rol === "desarrollador" && !ticket.atendido_por_id) cambios.atendido_por_id = user.userId;
+    await db.update(incidents).set(cambios).where(eq(incidents.id, id));
 
     res.status(201).json(mensaje);
   } catch (error) {

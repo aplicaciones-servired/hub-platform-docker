@@ -69,6 +69,10 @@ export const incidents = pgTable(
     estado: estadoEnum("estado").notNull().default("pendiente"),
     agente: varchar("agente", { length: 100 }),
     tecnico_id: uuid("tecnico_id").references(() => users.id, { onDelete: "set null" }),
+        // Área de Desarrollo (fase 2C)
+    en_area_desarrollo: boolean("en_area_desarrollo").notNull().default(false),
+    devuelto_desarrollo: boolean("devuelto_desarrollo").notNull().default(false),
+    atendido_por_id: uuid("atendido_por_id").references(() => users.id, { onDelete: "set null" }),
     solucion: text("solucion"),
     imagen_url: varchar("imagen_url", { length: 500 }),
     cerrado_por: uuid("cerrado_por").references(() => users.id, { onDelete: "set null" }),

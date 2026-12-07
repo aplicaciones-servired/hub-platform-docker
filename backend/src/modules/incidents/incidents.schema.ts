@@ -99,6 +99,16 @@ export const mensajeSchema = z.object({
   interno: z.boolean().optional().default(false),
 });
 
+// Área de Desarrollo: motivo al enviar o devolver un ticket
+export const motivoDesarrolloSchema = z.object({
+  motivo: z.string().trim().min(3, "Escribe el motivo").max(1000),
+});
+
+// Área de Desarrollo: cómo se resolvió
+export const solucionDesarrolloSchema = z.object({
+  solucion: z.string().trim().min(3, "Escribe cómo se resolvió").max(5000),
+});
+
 
 // Filtros de la tabla de tickets. Los usan la lista y la exportación a Excel,
 // así el Excel siempre trae lo mismo que se ve en pantalla.
@@ -108,8 +118,12 @@ const filtrosTickets = {
   estado: z.enum(["pendiente", "en_proceso", "resuelto"]).optional(),
   categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
   grupo: z.enum(["fisico", "tecnologico"]).optional(),
-  // "sin_asignar" o el id de un técnico
-  asignado: z.union([z.literal("sin_asignar"), z.string().uuid()]).optional(),
+  // "sin_asignar", "area_desarrollo", "devueltos" o el id de un técnico
+  asignado: z
+    .union([z.literal("sin_asignar"), z.literal("area_desarrollo"), z.literal("devueltos"), z.string().uuid()])
+    .optional(),
+  // Área de Desarrollo: solo los que ningún desarrollador ha tomado
+  sueltos: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
   start: z
     .string()
     .optional()
