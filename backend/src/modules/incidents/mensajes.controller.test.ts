@@ -3,7 +3,8 @@ import { esEquipo, puedeVer, motivoNoPuedeEscribir } from "./mensajes.controller
 
 vi.mock("../../db", () => ({ db: {} }));
 
-const ticket = { user_id: "punto-1", tecnico_id: "tech-1", estado: "en_proceso" };
+const ticket = { user_id: "punto-1", tecnico_id: "tech-1", estado: "en_proceso", en_area_desarrollo: false };
+const enArea = { ...ticket, tecnico_id: null, en_area_desarrollo: true };
 
 describe("chat de seguimiento: permisos", () => {
   it("admin, técnico y desarrollador son equipo; el punto no", () => {
@@ -27,6 +28,7 @@ describe("chat de seguimiento: permisos", () => {
 
   it("el admin escribe en cualquier ticket abierto", () => {
     expect(motivoNoPuedeEscribir(ticket, { userId: "admin-1", rol: "admin" })).toBeNull();
+    expect(motivoNoPuedeEscribir(enArea, { userId: "admin-1", rol: "admin" })).toBeNull();
   });
 
   it("el punto escribe en su ticket mientras esté abierto", () => {
@@ -38,5 +40,31 @@ describe("chat de seguimiento: permisos", () => {
     expect(motivoNoPuedeEscribir(resuelto, { userId: "admin-1", rol: "admin" })).not.toBeNull();
     expect(motivoNoPuedeEscribir(resuelto, { userId: "tech-1", rol: "tecnico" })).not.toBeNull();
     expect(motivoNoPuedeEscribir(resuelto, { userId: "punto-1", rol: "user" })).not.toBeNull();
+  });
+});
+
+describe("chat de seguimiento: Área de Desarrollo", () => {
+  const dev1 = { userId: "dev-1", rol: "desarrollador" };
+  const dev2 = { userId: "dev-2", rol: "desarrollador" };
+
+  it("cualquier desarrollador ve y escribe en un ticket que está en el área", () => {
+    expect(puedeVer(enArea, dev1)).toBe(true);
+    expect(puedeVer(enArea, dev2)).toBe(true);
+    expect(motivoNoPuedeEscribir(enArea, dev1)).toBeNull();
+    expect(motivoNoPuedeEscribir(enArea, dev2)).toBeNull();
+  });
+
+  it("el desarrollador no ve tickets que nunca pasaron por el área", () => {
+    expect(puedeVer(ticket, dev1)).toBe(false);
+  });
+
+  it("un ticket devuelto lo siguen viendo, pero ya no escriben", () => {
+    expect(puedeVer(ticket, dev1, true)).toBe(true);
+    expect(motivoNoPuedeEscribir(ticket, dev1)).not.toBeNull();
+  });
+
+  it("el técnico que lo envió al área queda en solo lectura", () => {
+    expect(puedeVer(enArea, { userId: "tech-1", rol: "tecnico" })).toBe(true);
+    expect(motivoNoPuedeEscribir(enArea, { userId: "tech-1", rol: "tecnico" })).not.toBeNull();
   });
 });

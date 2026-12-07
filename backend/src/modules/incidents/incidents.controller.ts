@@ -8,6 +8,7 @@ import { escapeLike } from "../../lib/like";
 import { colombiaDayStart, colombiaDayEnd } from "../../lib/dates";
 import { isAdminRole } from "../../middlewares/admin";
 import { GRUPOS_CATEGORIA } from "./incidents.schema";
+import { pasoPorDesarrollo, TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
 
 type ExpoPushMessage = { to: string } & Record<string, unknown>;
 
@@ -16,7 +17,7 @@ type ExpoPushMessage = { to: string } & Record<string, unknown>;
  * de limpieza: tokens que Expo reporta como DeviceNotRegistered se eliminan
  * para no acumular tokens muertos ni desperdiciar cuota.
  */
-async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
+export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
   const CHUNK_SIZE = 100;
   for (let offset = 0; offset < messages.length; offset += CHUNK_SIZE) {
     const chunk = messages.slice(offset, offset + CHUNK_SIZE);
@@ -152,8 +153,13 @@ export function condicionesDeFiltro(
   const conditions: SQL[] = [isNull(incidents.deleted_at)];
 
   if (user.rol === "desarrollador") {
-    // El desarrollador solo ve los tickets que tiene asignados
-    conditions.push(eq(incidents.tecnico_id, user.userId));
+    // Con assignedOnly (el número del menú): los que están ahora en el área.
+    // Sin él: todos los que pasaron por el área (actuales, resueltos y devueltos).
+    conditions.push(
+      q.assignedOnly
+        ? eq(incidents.en_area_desarrollo, true)
+        : sql`exists (select 1 from ${incidentAsignaciones} where ${incidentAsignaciones.incident_id} = ${incidents.id} and ${incidentAsignaciones.tipo} = ${TIPO_ENVIO_DESARROLLO})`
+    );
   } else if (user.rol === "tecnico" && q.assignedOnly) {
     conditions.push(eq(incidents.tecnico_id, user.userId));
   } else if (user.rol !== "admin" && user.rol !== "tecnico") {
@@ -196,9 +202,21 @@ export function condicionesDeFiltro(
 
   // Filtro "Asignado a": tickets sin técnico, o los de un técnico en particular
   if (asignado === "sin_asignar") {
+    // Sin técnico y que no esté en el Área de Desarrollo
     conditions.push(isNull(incidents.tecnico_id));
+    conditions.push(eq(incidents.en_area_desarrollo, false));
+  } else if (asignado === "area_desarrollo") {
+    conditions.push(eq(incidents.en_area_desarrollo, true));
+  } else if (asignado === "devueltos") {
+    conditions.push(eq(incidents.devuelto_desarrollo, true));
   } else if (asignado) {
     conditions.push(eq(incidents.tecnico_id, asignado));
+  }
+
+  // Área de Desarrollo: los que ningún desarrollador ha tomado todavía
+  if (q.sueltos) {
+    conditions.push(eq(incidents.en_area_desarrollo, true));
+    conditions.push(isNull(incidents.atendido_por_id));
   }
 
   return conditions;
@@ -265,10 +283,13 @@ export async function getIncident(
       return;
     }
 
+    const esDelArea =
+      req.user!.rol === "desarrollador" &&
+      (incident.en_area_desarrollo || (await pasoPorDesarrollo(id)));
     const canAccessIncident =
       req.user!.rol === "admin" ||
       req.user!.rol === "tecnico" ||
-      (req.user!.rol === "desarrollador" && incident.tecnico_id === req.user!.userId) ||
+      esDelArea ||
       incident.user_id === req.user!.userId;
     if (!canAccessIncident) {
       res.status(403).json({ error: "Acceso denegado" });
@@ -405,6 +426,10 @@ export async function updateIncident(
     if (tecnico_id !== undefined) {
       updateData.tecnico_id = tecnico_id;
       updateData.agente = technician?.nombre ?? null;
+            // Asignar o quitar un técnico saca el ticket del Área de Desarrollo y le quita "Devuelto"
+      updateData.en_area_desarrollo = false;
+      updateData.devuelto_desarrollo = false;
+      updateData.atendido_por_id = null;
     } else if (agente !== undefined) {
       updateData.agente = agente;
     }

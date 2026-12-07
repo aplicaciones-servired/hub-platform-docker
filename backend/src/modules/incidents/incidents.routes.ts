@@ -16,12 +16,15 @@ import {
   markSeen,
 } from "./incidents.controller";
 import { listarMensajes, enviarMensaje } from "./mensajes.controller";
+import { enviarADesarrollo, devolverDeDesarrollo, resolverDesarrollo } from "./desarrollo.controller";
 import { validate } from "../../middlewares/validate";
 import {
   createIncidentSchema,
   updateIncidentSchema,
   commentSchema,
   mensajeSchema,
+    motivoDesarrolloSchema,
+  solucionDesarrolloSchema,
   listIncidentsQuerySchema,
   statsQuerySchema,
   exportQuerySchema,
@@ -58,6 +61,10 @@ router.delete("/:id", adminOnly, validate({ params: uuidParamsSchema }), deleteI
 // Chat de seguimiento
 router.get("/:id/mensajes", validate({ params: uuidParamsSchema }), listarMensajes);
 router.post("/:id/mensajes", validate({ body: mensajeSchema, params: uuidParamsSchema }), enviarMensaje);
+// Área de Desarrollo
+router.post("/:id/desarrollo", validate({ body: motivoDesarrolloSchema, params: uuidParamsSchema }), enviarADesarrollo);
+router.post("/:id/devolver", validate({ body: motivoDesarrolloSchema, params: uuidParamsSchema }), devolverDeDesarrollo);
+router.post("/:id/resolver-desarrollo", validate({ body: solucionDesarrolloSchema, params: uuidParamsSchema }), resolverDesarrollo);
 router.post("/:id/comments", validate({ body: commentSchema, params: uuidParamsSchema }), addComment);
 router.patch(
   "/:id/comments/:commentId",
