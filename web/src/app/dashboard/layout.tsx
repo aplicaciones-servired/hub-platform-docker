@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
@@ -13,6 +13,10 @@ export default function DashboardLayout({
 }) {
   const { user, initializing, logout } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+
+  // El desarrollador solo puede estar en sus tickets ("Tickets de Desarrollo")
+  const desarrolladorFuera = user?.rol === "desarrollador" && pathname !== "/dashboard/tickets";
 
   useEffect(() => {
     if (!initializing && !user) {
@@ -20,7 +24,16 @@ export default function DashboardLayout({
     }
   }, [user, initializing, router]);
 
-  if (initializing || !user) {
+  useEffect(() => {
+    if (user?.rol !== "desarrollador") return;
+    const enSusTickets =
+      pathname === "/dashboard/tickets" &&
+      new URLSearchParams(window.location.search).get("view") === "technicians";
+    if (!enSusTickets) router.replace("/dashboard/tickets?view=technicians");
+  }, [user, pathname, router]);
+
+  // Mientras lo redirige, solo se ve el circulito de carga (no el Panel de Control)
+  if (initializing || !user || desarrolladorFuera) {
     return (
       <div className="min-h-screen bg-[#F8F8FC] dark:bg-gray-950 flex items-center justify-center">
         <div className="w-6 h-6 border-[3px] border-gray-200 dark:border-gray-700 border-t-[#25207E] rounded-full animate-spin" />

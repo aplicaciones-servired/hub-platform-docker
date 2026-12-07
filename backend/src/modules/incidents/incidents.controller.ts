@@ -245,6 +245,8 @@ export async function listIncidents(
       .select({
         ...getTableColumns(incidents),
         comments_count: sql<number>`(SELECT COUNT(*)::int FROM ${incidentComments} WHERE ${incidentComments.incident_id} = ${incidents.id})`,
+                // Área de Desarrollo: nombre del primer desarrollador que escribió
+        atendido_por_nombre: sql<string | null>`(SELECT ${users.nombre} FROM ${users} WHERE ${users.id} = ${incidents.atendido_por_id})`,
       })
       .from(incidents)
       .where(whereClause)

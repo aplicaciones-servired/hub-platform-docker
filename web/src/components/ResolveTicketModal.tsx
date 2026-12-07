@@ -9,9 +9,10 @@ interface ResolveTicketModalProps {
   ticketLabel: string;
   onClose: () => void;
   onResolved: (ticketId: string, solucion: string) => void;
+  desdeDesarrollo?: boolean;
 }
 
-export default function ResolveTicketModal({ ticketId, ticketLabel, onClose, onResolved }: ResolveTicketModalProps) {
+export default function ResolveTicketModal({ ticketId, ticketLabel, onClose, onResolved, desdeDesarrollo }: ResolveTicketModalProps) {
   const [solucion, setSolucion] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -27,10 +28,15 @@ export default function ResolveTicketModal({ ticketId, ticketLabel, onClose, onR
     setError("");
 
     try {
-      await api.patch(`/incidents/${ticketId}`, {
-        estado: "resuelto",
-        solucion: solucion.trim(),
-      });
+      if (desdeDesarrollo) {
+        // El Área de Desarrollo resuelve por su propia ruta
+        await api.post(`/incidents/${ticketId}/resolver-desarrollo`, { solucion: solucion.trim() });
+      } else {
+        await api.patch(`/incidents/${ticketId}`, {
+          estado: "resuelto",
+          solucion: solucion.trim(),
+        });
+      }
 
       onResolved(ticketId, solucion.trim());
       onClose();

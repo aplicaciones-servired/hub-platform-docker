@@ -64,7 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthScope(scope);
         setUser(data.user);
         if (data.csrfToken) setCsrfToken(data.csrfToken);
-        router.push(scope === "admin" ? "/dashboard" : "/user/chat");
+        // El desarrollador entra directo a sus tickets; los demás al Panel de Control
+        const destinoPanel =
+          data.user.rol === "desarrollador" ? "/dashboard/tickets?view=technicians" : "/dashboard";
+        router.push(scope === "admin" ? destinoPanel : "/user/chat");
       } catch (err) {
         throw err;
       } finally {

@@ -42,7 +42,11 @@ interface SidebarProps {
   const { user } = useAuth();
   // "Mis Tickets": el técnico lo ve además de todo lo demás;
   // el desarrollador SOLO ve "Mis Tickets". El admin ve todo en "Tickets"
-  const MIS_TICKETS: NavItem = { icon: ClipboardList, label: "Mis Tickets", path: "/dashboard/tickets?view=technicians" };
+  const MIS_TICKETS: NavItem = {
+    icon: ClipboardList,
+    label: user?.rol === "desarrollador" ? "Tickets de Desarrollo" : "Mis Tickets",
+    path: "/dashboard/tickets?view=technicians",
+  };
   const navItems =
     user?.rol === "desarrollador"
       ? [MIS_TICKETS]
