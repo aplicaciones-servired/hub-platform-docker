@@ -10,7 +10,7 @@ import { MessageSquare, History, AlertCircle, RefreshCw, ChevronLeft, ChevronRig
 interface Incident {
   id: string; nombre: string; punto_venta: string;
   descripcion: string; urgencia: "baja" | "media" | "alta";
-  estado: "pendiente" | "en_proceso" | "resuelto"; created_at: string;
+  estado: "abierto" | "pendiente" | "en_proceso" | "resuelto"; created_at: string;
 }
 
 interface IncidentsResponse {

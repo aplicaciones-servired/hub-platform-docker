@@ -65,6 +65,7 @@ export default function TicketFilters({
           className={selectClass}
         >
           <option value="Todos">Estado: Todos</option>
+          <option value="abierto">Abierto</option>
           <option value="pendiente">Pendiente</option>
           <option value="en_proceso">En Proceso</option>
           <option value="resuelto">Resuelto</option>

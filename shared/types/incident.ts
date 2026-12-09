@@ -1,5 +1,5 @@
 export type IncidentUrgency = "baja" | "media" | "alta";
-export type IncidentStatus = "pendiente" | "en_proceso" | "resuelto";
+export type IncidentStatus = "abierto" | "pendiente" | "en_proceso" | "resuelto";
 
 export interface Incident {
   id: string;

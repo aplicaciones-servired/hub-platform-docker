@@ -66,6 +66,8 @@ export async function enviarADesarrollo(req: Request, res: Response): Promise<vo
           atendido_por_id: null,
           tecnico_id: null,
           agente: AREA_DESARROLLO,
+          // Queda Abierto hasta que un desarrollador lo tome (al escribir pasa a En proceso)
+          estado: "abierto",
           updated_at: new Date(),
         })
         .where(eq(incidents.id, id));
@@ -146,6 +148,8 @@ export async function devolverDeDesarrollo(req: Request, res: Response): Promise
           atendido_por_id: null,
           tecnico_id: null,
           agente: null,
+          // Sin responsable: vuelve a Abierto hasta que lo asignen
+          estado: "abierto",
           updated_at: new Date(),
         })
         .where(eq(incidents.id, id));
@@ -249,4 +253,4 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
     logger.error("Resolver desarrollo error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al resolver el ticket" });
   }
-}
+}

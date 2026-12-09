@@ -55,6 +55,8 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
     const [result] = await db
       .select({
         totalIncidentes: sql<number>`count(*)`.mapWith(Number),
+        abiertos:
+          sql<number>`count(*) filter (where ${incidents.estado} = 'abierto')`.mapWith(Number),
         pendientes:
           sql<number>`count(*) filter (where ${incidents.estado} = 'pendiente')`.mapWith(Number),
         enProceso:
@@ -74,6 +76,7 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
 
     res.json({
       totalIncidentes: result.totalIncidentes,
+      abiertos: result.abiertos,
       pendientes: result.pendientes,
       enProceso: result.enProceso,
       resueltos: result.resueltos,
@@ -99,6 +102,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     const [todayStats] = await db
       .select({
         nuevos: sql<number>`count(*)`.mapWith(Number),
+        abiertos: sql<number>`count(*) filter (where ${incidents.estado} = 'abierto')`.mapWith(Number),
         pendientes: sql<number>`count(*) filter (where ${incidents.estado} = 'pendiente')`.mapWith(Number),
         enProceso: sql<number>`count(*) filter (where ${incidents.estado} = 'en_proceso')`.mapWith(Number),
         resueltos: sql<number>`count(*) filter (where ${incidents.estado} = 'resuelto')`.mapWith(Number),
@@ -112,6 +116,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     const [totalStats] = await db
       .select({
         total: sql<number>`count(*)`.mapWith(Number),
+        abiertos: sql<number>`count(*) filter (where ${incidents.estado} = 'abierto')`.mapWith(Number),
         pendientes: sql<number>`count(*) filter (where ${incidents.estado} = 'pendiente')`.mapWith(Number),
         enProceso: sql<number>`count(*) filter (where ${incidents.estado} = 'en_proceso')`.mapWith(Number),
         resueltos: sql<number>`count(*) filter (where ${incidents.estado} = 'resuelto')`.mapWith(Number),
@@ -219,6 +224,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     res.json({
       hoy: {
         nuevos: todayStats.nuevos,
+        abiertos: todayStats.abiertos,
         pendientes: todayStats.pendientes,
         enProceso: todayStats.enProceso,
         resueltos: todayStats.resueltos,
@@ -228,6 +234,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
       },
       total: {
         incidentes: totalStats.total,
+        abiertos: totalStats.abiertos,
         pendientes: totalStats.pendientes,
         enProceso: totalStats.enProceso,
         resueltos: totalStats.resueltos,

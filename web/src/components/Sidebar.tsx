@@ -54,16 +54,17 @@ interface SidebarProps {
         ? [...NAV_ITEMS, MIS_TICKETS]
         : NAV_ITEMS;
 
-  // Número al lado de "Mis Tickets": pendientes + en proceso asignados al técnico
+  // Número al lado de "Mis Tickets": abiertos + pendientes + en proceso asignados al técnico
   const [misPendientes, setMisPendientes] = useState(0);
   useEffect(() => {
     if (user?.rol !== "tecnico" && user?.rol !== "desarrollador") return;
     const contar = () =>
       Promise.all([
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=abierto&limit=1"),
         api.get<{ total: number }>("/incidents?assignedOnly=true&estado=pendiente&limit=1"),
         api.get<{ total: number }>("/incidents?assignedOnly=true&estado=en_proceso&limit=1"),
       ])
-        .then(([p, e]) => setMisPendientes((p.total || 0) + (e.total || 0)))
+        .then(([a, p, e]) => setMisPendientes((a.total || 0) + (p.total || 0) + (e.total || 0)))
         .catch(() => {});
     contar();
     const id = setInterval(contar, 60000);

@@ -304,8 +304,8 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
       .returning();
 
     const cambios: Partial<typeof incidents.$inferInsert> = { updated_at: new Date() };
-    // El primer mensaje del equipo (admin o persona asignada) en un ticket Pendiente lo pasa a En Proceso
-    if (equipo && !esInterno && ticket.estado === "pendiente") cambios.estado = "en_proceso";
+    // El primer mensaje del equipo en un ticket Abierto lo pasa a En proceso (Pendiente lo cambia una persona)
+    if (equipo && !esInterno && ticket.estado === "abierto") cambios.estado = "en_proceso";
     // El primer desarrollador que escribe "toma" el ticket (para "Atendido por" y el filtro "Sueltos")
     if (user.rol === "desarrollador" && !ticket.atendido_por_id) cambios.atendido_por_id = user.userId;
     await db.update(incidents).set(cambios).where(eq(incidents.id, id));
@@ -315,4 +315,4 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
     logger.error("Enviar mensaje error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al enviar el mensaje" });
   }
-}
+}

@@ -25,7 +25,7 @@ interface IncidentDetail {
   categoria?: string | null;
     reportante_nombre?: string | null;
   reportante_cedula?: string | null;
-  estado: "pendiente" | "en_proceso" | "resuelto";
+  estado: "abierto" | "pendiente" | "en_proceso" | "resuelto";
   agente: string | null;
   created_at: string;
   updated_at: string;

@@ -405,6 +405,52 @@ describe("Incidents Controller", () => {
       expect(db.update).not.toHaveBeenCalled();
     });
     
+    describe("estado al asignar o quitar el técnico", () => {
+      const preparar = (estadoActual: string) => {
+        const selectChain = {
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([
+                { id: "tech-2", nombre: "Técnico Dos", tecnico_id: null, estado: estadoActual },
+              ]),
+            }),
+          }),
+        };
+        const setMock = vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([{ id: "incident-1" }]),
+          }),
+        });
+        (db.select as ReturnType<typeof vi.fn>).mockReturnValue(selectChain);
+        (db.update as ReturnType<typeof vi.fn>).mockReturnValue({ set: setMock });
+        (db.insert as ReturnType<typeof vi.fn>).mockReturnValue({ values: vi.fn().mockResolvedValue([]) });
+        req.user = { userId: "admin-1", rol: "admin" } as any;
+        req.params = { id: "incident-1" };
+        return setMock;
+      };
+
+      it("un ticket Abierto pasa a En proceso al asignarle técnico", async () => {
+        const setMock = preparar("abierto");
+        req.body = { tecnico_id: "tech-2" };
+        await updateIncident(req as Request, res as Response);
+        expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ estado: "en_proceso", tecnico_id: "tech-2" }));
+      });
+
+      it("un ticket Pendiente sigue Pendiente al asignarle técnico", async () => {
+        const setMock = preparar("pendiente");
+        req.body = { tecnico_id: "tech-2" };
+        await updateIncident(req as Request, res as Response);
+        expect(setMock.mock.calls[0][0]).not.toHaveProperty("estado");
+      });
+
+      it("al quitar el técnico el ticket vuelve a Abierto", async () => {
+        const setMock = preparar("en_proceso");
+        req.body = { tecnico_id: null };
+        await updateIncident(req as Request, res as Response);
+        expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ estado: "abierto", tecnico_id: null }));
+      });
+    });
+
     it("records the assignment in the history", async () => {
       const selectChain = {
         from: vi.fn().mockReturnValue({

@@ -103,7 +103,8 @@ function ActionMenu({
   ];
 
     const safeStatus = 
-    (currentStatus === "Abierto" || currentStatus === "Pendiente") ? "pendiente"
+    currentStatus === "Abierto" ? "abierto"
+    : currentStatus === "Pendiente" ? "pendiente"
     : currentStatus === "En Proceso" ? "en_proceso"
     : "resuelto";
 
@@ -332,12 +333,8 @@ function ActionMenu({
                   {!showCommentInput ? (
                     <div className="flex flex-wrap gap-2">
                     {statusOptions
-  .filter((option) => {
-    if (safeStatus === "en_proceso" && option.value === "pendiente") {
-      return false;
-    }
-    return option.value !== safeStatus;
-  })
+  // "Abierto" no se elige a mano: lo pone el sistema cuando nadie tiene el ticket
+  .filter((option) => option.value !== safeStatus)
   .map((option) => {
     const Icon = option.icon;
     return (

@@ -122,7 +122,7 @@ export async function createIncident(
                 reportante_nombre: req.body.reportante_nombre ?? null,
         reportante_cedula: req.body.reportante_cedula ?? null,
         imagenes: req.body.imagenes ?? null,
-        estado: "pendiente",
+        estado: "abierto",
         visto_por_admin: false,
       })
       .returning();
@@ -185,7 +185,7 @@ export function condicionesDeFiltro(
   }
 
   if (estado) {
-    conditions.push(eq(incidents.estado, estado as "pendiente" | "en_proceso" | "resuelto"));
+    conditions.push(eq(incidents.estado, estado as "abierto" | "pendiente" | "en_proceso" | "resuelto"));
   }
 
   if (urgencia) {
@@ -329,9 +329,12 @@ export async function getIncident(
   }
 }
 
+// Abierto: llegó y nadie lo tiene. En proceso: alguien lo atiende.
+// Pendiente: en espera (lo pone una persona a mano). Resuelto: cerrado.
 const VALID_TRANSITIONS: Record<string, string[]> = {
+  abierto: ["en_proceso", "pendiente", "resuelto"],
   pendiente: ["en_proceso", "resuelto"],
-  en_proceso: ["resuelto"],
+  en_proceso: ["pendiente", "resuelto"],
   resuelto: [], // un ticket resuelto queda cerrado: no se reabre 
 };
 export async function updateIncident(
@@ -392,16 +395,18 @@ export async function updateIncident(
 
         // Historial: quién tenía el ticket antes de este cambio
     let previousTecnicoId: string | null = null;
+    let estadoAntesDeAsignar: "abierto" | "pendiente" | "en_proceso" | "resuelto" | undefined;
     if (tecnico_id !== undefined) {
       const [actual] = await db
-        .select({ tecnico_id: incidents.tecnico_id })
+        .select({ tecnico_id: incidents.tecnico_id, estado: incidents.estado })
         .from(incidents)
         .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
         .limit(1);
       previousTecnicoId = actual?.tecnico_id ?? null;
+      estadoAntesDeAsignar = actual?.estado;
     }
 
-    let previousEstado: "pendiente" | "en_proceso" | "resuelto" | undefined;
+    let previousEstado: "abierto" | "pendiente" | "en_proceso" | "resuelto" | undefined;
 
     if (estado) {
       const [current] = await db
@@ -432,6 +437,12 @@ export async function updateIncident(
       updateData.en_area_desarrollo = false;
       updateData.devuelto_desarrollo = false;
       updateData.atendido_por_id = null;
+      // Estados al asignar (solo si no se pidió un estado a mano):
+      // un ticket Abierto pasa a En proceso; sin técnico, vuelve a Abierto. Pendiente se queda.
+      if (!estado && estadoAntesDeAsignar && estadoAntesDeAsignar !== "resuelto") {
+        if (tecnico_id && estadoAntesDeAsignar === "abierto") updateData.estado = "en_proceso";
+        if (tecnico_id === null) updateData.estado = "abierto";
+      }
     } else if (agente !== undefined) {
       updateData.agente = agente;
     }
@@ -441,7 +452,7 @@ export async function updateIncident(
     if (estado === "resuelto") {
       updateData.cerrado_por = req.user!.userId;
       updateData.fecha_cierre = new Date();
-    }else if (estado === "pendiente" || estado === "en_proceso") {
+    }else if (estado === "abierto" || estado === "pendiente" || estado === "en_proceso") {
       // Si se reabre, limpiamos los datos de cierre
       updateData.cerrado_por = null;
       updateData.fecha_cierre = null;
@@ -874,12 +885,14 @@ export async function getStats(
       .sort((a, b) => b.total - a.total);
 
     const statusCounts = {
+      abiertos: 0,
       pendientes: 0,
       enProceso: 0,
       resueltos: 0,
     };
     for (const row of statusRows) {
-      if (row.estado === "pendiente") statusCounts.pendientes += row.total;
+      if (row.estado === "abierto") statusCounts.abiertos += row.total;
+      else if (row.estado === "pendiente") statusCounts.pendientes += row.total;
       else if (row.estado === "en_proceso") statusCounts.enProceso += row.total;
       else if (row.estado === "resuelto") statusCounts.resueltos += row.total;
     }
@@ -997,19 +1010,24 @@ export async function unreadCount(
   try {
     const conditions = [
       isNull(incidents.deleted_at),
-      eq(incidents.estado, "pendiente") // Contamos los que están pendientes
     ];
 
     // Si es Admin, cuenta los no vistos por el admin
     if (req.user!.rol === "admin") {
+      // Los que llegaron (Abiertos) y el admin no ha visto
+      conditions.push(eq(incidents.estado, "abierto"));
       conditions.push(eq(incidents.visto_por_admin, false));
     } 
     // Si es Técnico, cuenta los que tiene asignados a él
     else if (req.user!.rol === "tecnico") {
+      // Sus tickets activos (al asignar pasan a En proceso, así que se cuentan todos los no resueltos)
       conditions.push(eq(incidents.tecnico_id, req.user!.userId));
+      conditions.push(ne(incidents.estado, "resuelto"));
     } 
     // Si es un usuario normal, cuenta los suyos propios
     else {
+      // Sus reportes que nadie ha tomado todavía
+      conditions.push(eq(incidents.estado, "abierto"));
       conditions.push(eq(incidents.user_id, req.user!.userId));
     }
 
@@ -1035,7 +1053,7 @@ export async function markSeen(
       .set({ visto_por_admin: true })
       .where(and(
         eq(incidents.visto_por_admin, false),
-        eq(incidents.estado, "pendiente"),
+        eq(incidents.estado, "abierto"),
         isNull(incidents.deleted_at)
       ));
 
@@ -1123,4 +1141,4 @@ export async function deleteIncident(
     logger.error("Update comment error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al editar el comentario" });
   }
-}
+}

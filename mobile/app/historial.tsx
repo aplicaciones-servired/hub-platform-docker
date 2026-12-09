@@ -21,7 +21,7 @@ interface Incident {
   punto_venta: string;
   descripcion: string;
   urgencia: "baja" | "media" | "alta";
-  estado: "pendiente" | "en_proceso" | "resuelto";
+  estado: "abierto" | "pendiente" | "en_proceso" | "resuelto";
   created_at: string;
 }
 
@@ -281,4 +281,4 @@ export default function HistorialScreen() {
       />
     </View>
   );
-}
+}

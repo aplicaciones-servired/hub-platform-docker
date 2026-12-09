@@ -116,7 +116,7 @@ export const solucionDesarrolloSchema = z.object({
 const filtrosTickets = {
   search: z.string().max(100).optional(),
   assignedOnly: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
-  estado: z.enum(["pendiente", "en_proceso", "resuelto"]).optional(),
+  estado: z.enum(["abierto", "pendiente", "en_proceso", "resuelto"]).optional(),
   categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
   grupo: z.enum(["fisico", "tecnologico"]).optional(),
   // "sin_asignar", "area_desarrollo", "devueltos" o el id de un técnico
@@ -185,4 +185,4 @@ export const statsQuerySchema = {
       .refine((val) => !val || !isNaN(Date.parse(val)), "end debe ser una fecha válida"),
     agente: z.string().max(100).optional(),
   }),
-};
+};

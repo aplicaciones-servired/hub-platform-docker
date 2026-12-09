@@ -50,7 +50,7 @@ export default function TicketsPage() {
   }, [isTechnicianQueue]);
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
-  const [stats, setStats] = useState({ pendientes: 0, enProceso: 0, resueltos: 0 });
+  const [stats, setStats] = useState({ abiertos: 0, pendientes: 0, enProceso: 0, resueltos: 0 });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const { modal, showAlert, closeModal } = useModal();
   const { showToast } = useToast();
@@ -133,7 +133,7 @@ export default function TicketsPage() {
 
   const fetchStats = useCallback(() => {
     if (!isAdmin) {
-      setStats({ pendientes: 0, enProceso: 0, resueltos: 0 });
+      setStats({ abiertos: 0, pendientes: 0, enProceso: 0, resueltos: 0 });
       return;
     }
     const range = getDateRange(dateFilter);
@@ -142,11 +142,12 @@ export default function TicketsPage() {
     if (range.end) params.set("end", range.end);
 
     api
-      .get<{ pendientes: number; enProceso: number; resueltos: number }>(
+      .get<{ abiertos: number; pendientes: number; enProceso: number; resueltos: number }>(
         `/dashboard/kpis?${params.toString()}`
       )
       .then((data) => {
         setStats({
+          abiertos: data.abiertos,
           pendientes: data.pendientes,
           enProceso: data.enProceso,
           resueltos: data.resueltos,
@@ -358,11 +359,10 @@ export default function TicketsPage() {
         tipo: getCategoriaLabel(inc.categoria),
         solicitante: inc.reportante_nombre || inc.nombre,
        estado:
-          inc.estado === "pendiente"
-            ? ((inc as any).comments_count > 0 ||
-               new Date(inc.updated_at).getTime() !== new Date(inc.created_at).getTime()
-                ? "Pendiente"
-                : "Abierto")
+          inc.estado === "abierto"
+            ? "Abierto"
+            : inc.estado === "pendiente"
+            ? "Pendiente"
             : inc.estado === "en_proceso"
               ? "En Proceso"
               : "Resuelto",
@@ -413,6 +413,7 @@ export default function TicketsPage() {
       {isAdmin && (
         <TicketSummaryCards
           total={total}
+          abiertos={stats.abiertos}
           pendientes={stats.pendientes}
           enProceso={stats.enProceso}
           resueltos={stats.resueltos}
@@ -548,4 +549,4 @@ export default function TicketsPage() {
       />
     </div>
   );
-}
+}

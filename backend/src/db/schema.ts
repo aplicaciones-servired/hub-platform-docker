@@ -16,6 +16,7 @@ export const rolEnum = pgEnum("rol", ["user", "asesor", "admin", "tecnico","desa
 export const userEstadoEnum = pgEnum("user_estado", ["activo", "bloqueado"]);
 export const urgenciaEnum = pgEnum("urgencia", ["baja", "media", "alta"]);
 export const estadoEnum = pgEnum("estado", [
+  "abierto",
   "pendiente",
   "en_proceso",
   "resuelto",
@@ -66,7 +67,7 @@ export const incidents = pgTable(
     reportante_cedula: varchar("reportante_cedula", { length: 20 }),
     imagenes: text("imagenes").array(),
     urgencia: urgenciaEnum("urgencia").notNull().default("media"),
-    estado: estadoEnum("estado").notNull().default("pendiente"),
+    estado: estadoEnum("estado").notNull().default("abierto"),
     agente: varchar("agente", { length: 100 }),
     tecnico_id: uuid("tecnico_id").references(() => users.id, { onDelete: "set null" }),
         // Área de Desarrollo (fase 2C)
