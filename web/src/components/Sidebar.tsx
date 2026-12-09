@@ -33,6 +33,9 @@ const NAV_ITEMS: NavItem[] = [
   { icon: Settings, label: "Configuración", path: "/dashboard/settings" },
 ];
 
+// Pantallas que solo ve el administrador
+export const SOLO_ADMIN = ["/dashboard/analytics", "/dashboard/users"];
+
 interface SidebarProps {
   onLogout: () => void;
 }
@@ -51,7 +54,8 @@ interface SidebarProps {
     user?.rol === "desarrollador"
       ? [MIS_TICKETS]
       : user?.rol === "tecnico"
-        ? [...NAV_ITEMS, MIS_TICKETS]
+        ? // El técnico no ve Analítica ni Gestión de Usuarios (solo el admin)
+          [...NAV_ITEMS.filter((item) => !SOLO_ADMIN.includes(item.path)), MIS_TICKETS]
         : NAV_ITEMS;
 
   // Número al lado de "Mis Tickets": abiertos + pendientes + en proceso asignados al técnico

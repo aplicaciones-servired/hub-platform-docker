@@ -23,3 +23,13 @@ export function equipoOnly(req: Request, res: Response, next: NextFunction): voi
 
   next();
 }
+
+/** Solo el administrador (el técnico no entra). Ej: gestión de usuarios. */
+export function soloAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (req.user?.rol !== "admin") {
+    res.status(403).json({ error: "Acceso denegado. Solo el administrador puede hacer esto." });
+    return;
+  }
+
+  next();
+}

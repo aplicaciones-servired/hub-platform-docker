@@ -6,6 +6,7 @@ import MetricCard from "@/components/MetricCard";
 import TicketsTable from "@/components/TicketsTable";
 import UserManagement from "@/components/UserManagement";
 import { api } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import type { Incident } from "@hub/shared/types/incident";
 import type { KpiResponse } from "@hub/shared/types/api";
 
@@ -26,6 +27,7 @@ function CardSkeleton() {
 }
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [kpis, setKpis] = useState<KpiResponse | null>(null);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [kpiError, setKpiError] = useState(false);
@@ -95,9 +97,10 @@ export default function DashboardPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      {/* El cuadro de usuarios solo lo ve el admin */}
+      <div className={`grid grid-cols-1 gap-6 items-start ${user?.rol === "admin" ? "lg:grid-cols-2" : ""}`}>
         <TicketsTable incidents={incidents} />
-        <UserManagement />
+        {user?.rol === "admin" && <UserManagement />}
       </div>
     </div>
   );
