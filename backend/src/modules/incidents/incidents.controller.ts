@@ -335,7 +335,7 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
   abierto: ["en_proceso", "pendiente", "resuelto"],
   pendiente: ["en_proceso", "resuelto"],
   en_proceso: ["pendiente", "resuelto"],
-  resuelto: [], // un ticket resuelto queda cerrado: no se reabre 
+  resuelto: [], // un resuelto no se reabre aquí: se usa POST /incidents/:id/reabrir
 };
 export async function updateIncident(
   req: Request,
@@ -1142,3 +1142,72 @@ export async function deleteIncident(
     res.status(500).json({ error: "Error al editar el comentario" });
   }
 }
+
+/**
+ * POST /incidents/:id/reabrir
+ * Reabre un ticket resuelto. Pueden: el admin, o quien lo resolvió (técnico o desarrollador).
+ * Vuelve a En proceso con el mismo responsable. La solución NO se borra:
+ * al resolver de nuevo aparece escrita para editarla sobre el mismo texto.
+ */
+export async function reabrirIncident(req: Request, res: Response): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const user = req.user!;
+
+    const [ticket] = await db
+      .select({ estado: incidents.estado, cerrado_por: incidents.cerrado_por })
+      .from(incidents)
+      .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+      .limit(1);
+
+    if (!ticket) {
+      res.status(404).json({ error: "Incidente no encontrado" });
+      return;
+    }
+    if (ticket.estado !== "resuelto") {
+      res.status(400).json({ error: "Solo se puede reabrir un ticket resuelto" });
+      return;
+    }
+    if (user.rol !== "admin" && ticket.cerrado_por !== user.userId) {
+      res.status(403).json({ error: "Solo el administrador o quien resolvió el ticket puede reabrirlo" });
+      return;
+    }
+
+    const [quien] = await db.select({ nombre: users.nombre }).from(users).where(eq(users.id, user.userId)).limit(1);
+    const nombre = quien?.nombre || "Soporte";
+
+    const reabierto = await db.transaction(async (tx) => {
+      // El "estado = resuelto" en el where evita que dos personas lo reabran al mismo tiempo
+      const [fila] = await tx
+        .update(incidents)
+        .set({ estado: "en_proceso", cerrado_por: null, fecha_cierre: null, updated_at: new Date() })
+        .where(and(eq(incidents.id, id), eq(incidents.estado, "resuelto"), isNull(incidents.deleted_at)))
+        .returning();
+      if (!fila) return null;
+
+      await tx.insert(incidentComments).values([
+        // Nota interna: quién lo reabrió (el punto no la ve)
+        { incident_id: id, autor: nombre, autor_id: user.userId, texto: "Reabrió el ticket", tipo: "nota_interna", interno: true },
+        // Aviso para el punto, sin nombres
+        {
+          incident_id: id,
+          autor: "Soporte",
+          autor_id: null,
+          texto: "Tu ticket fue reabierto. Seguimos atendiendo tu caso.",
+          tipo: "aviso",
+          interno: false,
+        },
+      ]);
+      return fila;
+    });
+
+    if (!reabierto) {
+      res.status(409).json({ error: "El ticket cambió mientras lo reabrías. Recarga e intenta de nuevo." });
+      return;
+    }
+    res.json(reabierto);
+  } catch (error) {
+    logger.error("Reabrir ticket error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al reabrir el ticket" });
+  }
+}

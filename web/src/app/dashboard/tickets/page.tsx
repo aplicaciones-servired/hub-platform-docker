@@ -226,6 +226,21 @@ export default function TicketsPage() {
     [fetchTickets, fetchStats, showToast]
   );
 
+  const handleReabrir = useCallback(
+    async (ticketId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/reabrir`, {});
+        showToast("Ticket reabierto");
+        fetchTickets();
+        fetchStats();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo reabrir el ticket", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [fetchTickets, fetchStats, showToast, showAlert]
+  );
+
   const handleDevolver = useCallback(
     async (ticketId: string, motivo: string) => {
       try {
@@ -374,6 +389,8 @@ export default function TicketsPage() {
         devueltoDesarrollo: inc.devuelto_desarrollo,
         atendidoPor: inc.atendido_por_nombre ?? null,
         canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
+        // Reabrir: el admin, o quien lo resolvió
+        canReopen: user?.rol === "admin" || (!!user?.id && inc.cerrado_por === user.id),
       }));
     },
     [incidents, user]
@@ -485,6 +502,7 @@ export default function TicketsPage() {
         onSendToDesarrollo={isAdmin ? handleSendToDesarrollo : undefined}
                 modoDesarrollo={esDesarrollador}
         onDevolver={esDesarrollador ? handleDevolver : undefined}
+        onReabrir={handleReabrir}
         technicians={technicians}
         canAssign={isAdmin}
         techniciansLoading={techniciansLoading}
@@ -520,6 +538,8 @@ export default function TicketsPage() {
           onClose={() => setResolvingTicket(null)}
           onResolved={handleResolved}
           desdeDesarrollo={esDesarrollador}
+          // Si el ticket se reabrió, la solución anterior aparece escrita para editarla
+          solucionInicial={incidents.find((inc) => inc.id === resolvingTicket)?.solucion ?? ""}
         />
       )}
 

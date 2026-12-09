@@ -10,10 +10,12 @@ interface ResolveTicketModalProps {
   onClose: () => void;
   onResolved: (ticketId: string, solucion: string) => void;
   desdeDesarrollo?: boolean;
+  solucionInicial?: string;
 }
 
-export default function ResolveTicketModal({ ticketId, ticketLabel, onClose, onResolved, desdeDesarrollo }: ResolveTicketModalProps) {
-  const [solucion, setSolucion] = useState("");
+export default function ResolveTicketModal({ ticketId, ticketLabel, onClose, onResolved, desdeDesarrollo, solucionInicial = "" }: ResolveTicketModalProps) {
+  // Ticket reabierto: arranca con la solución anterior para editarla sobre el mismo texto
+  const [solucion, setSolucion] = useState(solucionInicial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -65,6 +67,11 @@ export default function ResolveTicketModal({ ticketId, ticketLabel, onClose, onR
         <p className="text-[13px] text-gray-500 dark:text-gray-400 font-inter mb-6">
           Ticket: <strong>{ticketLabel}</strong>
         </p>
+        {solucionInicial && (
+          <p className="text-[12px] text-amber-700 dark:text-amber-400 font-inter -mt-4 mb-4">
+            Este ticket se reabrió: edita la solución anterior.
+          </p>
+        )}
 
         {error && (
           <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md px-3 py-2 mb-4 text-[13px] text-red-600 dark:text-red-400 font-inter">

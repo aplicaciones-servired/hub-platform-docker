@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2  } from "lucide-react";
+import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2, RotateCcw } from "lucide-react";
 import { STATUS_ACTION_COLORS } from "@/lib/styles";
 import { formatTicketId } from "@/lib/utils";
 
@@ -26,6 +26,7 @@ interface TicketRow {
   devueltoDesarrollo?: boolean;
   atendidoPor?: string | null;
   canChangeStatus?: boolean;
+  canReopen?: boolean;
 }
 
 const STATUS_BADGES: Record<string, string> = {
@@ -44,6 +45,7 @@ interface TicketTableProps {
   onSendToDesarrollo?: (ticketId: string, motivo: string) => void;
   modoDesarrollo?: boolean;
   onDevolver?: (ticketId: string, motivo: string) => void;
+  onReabrir?: (ticketId: string) => void;
   technicians?: Technician[];
   canAssign?: boolean;
   canChangeStatus?: boolean;
@@ -69,6 +71,8 @@ function ActionMenu({
   onSendToDesarrollo,
   modoDesarrollo,
   onDevolver,
+  canReopen,
+  onReabrir,
 }: {
   ticketId: string;
   currentStatus: string;
@@ -87,6 +91,8 @@ function ActionMenu({
   onSendToDesarrollo?: (id: string, motivo: string) => void;
   modoDesarrollo?: boolean;
   onDevolver?: (id: string, motivo: string) => void;
+  canReopen?: boolean;
+  onReabrir?: (id: string) => void;
 }) {
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
@@ -154,6 +160,20 @@ function ActionMenu({
                 <Eye size={16} />
                 Ver detalle y Seguimiento
               </button>
+
+              {/* Reabrir: solo tickets resueltos, y solo el admin o quien lo resolvió */}
+              {safeStatus === "resuelto" && canReopen && onReabrir && (
+                <button
+                  onClick={() => {
+                    onReabrir(ticketId);
+                    setOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 py-2.5 text-sm font-medium text-amber-700"
+                >
+                  <RotateCcw size={16} />
+                  Reabrir ticket
+                </button>
+              )}
 
               
               {/* Área de Desarrollo: resolver o devolver (solo mientras el ticket esté en el área) */}
@@ -418,6 +438,7 @@ export default function TicketTable({
     onSendToDesarrollo,
       modoDesarrollo = false,
   onDevolver,
+  onReabrir,
   technicians = [],
   canAssign = false,
   canChangeStatus = false,
@@ -546,6 +567,8 @@ export default function TicketTable({
               onSendToDesarrollo={onSendToDesarrollo}
                             modoDesarrollo={modoDesarrollo}
               onDevolver={onDevolver}
+              canReopen={ticket.canReopen}
+              onReabrir={onReabrir}
             />
           </div>
         </div>
