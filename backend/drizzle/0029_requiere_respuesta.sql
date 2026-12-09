@@ -1,0 +1,1 @@
+ALTER TABLE "incident_comments" ADD COLUMN "requiere_respuesta" boolean DEFAULT false NOT NULL;

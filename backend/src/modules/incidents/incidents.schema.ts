@@ -97,6 +97,7 @@ export const mensajeSchema = z.object({
     .max(3, "Máximo 3 fotos por mensaje")
     .optional(),
   interno: z.boolean().optional().default(false),
+  requiere_respuesta: z.boolean().optional().default(false),
 });
 
 // Área de Desarrollo: motivo al enviar o devolver un ticket

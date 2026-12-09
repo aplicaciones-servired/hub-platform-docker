@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { esEquipo, puedeVer, motivoNoPuedeEscribir } from "./mensajes.controller";
+import { esEquipo, puedeVer, motivoNoPuedeEscribir, turnoDelPunto } from "./mensajes.controller";
 
 vi.mock("../../db", () => ({ db: {} }));
 
@@ -66,5 +66,31 @@ describe("chat de seguimiento: Área de Desarrollo", () => {
   it("el técnico que lo envió al área queda en solo lectura", () => {
     expect(puedeVer(enArea, { userId: "tech-1", rol: "tecnico" })).toBe(true);
     expect(motivoNoPuedeEscribir(enArea, { userId: "tech-1", rol: "tecnico" })).not.toBeNull();
+  });
+});
+
+describe("chat de seguimiento: turno del punto", () => {
+  const solicitud = { lado: "punto", requiere_respuesta: false };
+  const informativo = { lado: "equipo", requiere_respuesta: false };
+  const pideRespuesta = { lado: "equipo", requiere_respuesta: true };
+  const delPunto = { lado: "punto", requiere_respuesta: false };
+
+  it("después de reportar, el punto espera a que el técnico escriba", () => {
+    expect(turnoDelPunto([solicitud]).motivo).not.toBeNull();
+  });
+
+  it("con un mensaje informativo, el punto solo lee", () => {
+    expect(turnoDelPunto([solicitud, informativo]).motivo).not.toBeNull();
+  });
+
+  it("cuando le piden respuesta, el punto puede enviar hasta 3 mensajes", () => {
+    expect(turnoDelPunto([solicitud, pideRespuesta])).toEqual({ motivo: null, restantes: 3 });
+    expect(turnoDelPunto([solicitud, pideRespuesta, delPunto, delPunto])).toEqual({ motivo: null, restantes: 1 });
+    expect(turnoDelPunto([solicitud, pideRespuesta, delPunto, delPunto, delPunto]).motivo).not.toBeNull();
+  });
+
+  it("cuando el técnico vuelve a pedir respuesta, el punto tiene otros 3", () => {
+    const chat = [solicitud, pideRespuesta, delPunto, delPunto, delPunto, pideRespuesta];
+    expect(turnoDelPunto(chat)).toEqual({ motivo: null, restantes: 3 });
   });
 });

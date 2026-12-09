@@ -65,6 +65,46 @@ export function motivoNoPuedeEscribir(ticket: TicketChat, user: UsuarioChat): st
   return ticket.user_id === user.userId ? null : "No puedes escribir en este ticket";
 }
 
+/** Máximo de mensajes que el punto envía cada vez que el equipo le pide respuesta */
+export const MAX_MENSAJES_PUNTO = 3;
+
+type MensajePublico = { lado: string; requiere_respuesta: boolean };
+
+/**
+ * Turno del punto: solo escribe cuando el último mensaje del equipo pide respuesta,
+ * y máximo 3 mensajes; después espera a que el equipo vuelva a escribir.
+ * Recibe los mensajes que ve el punto (sin internos), en orden.
+ */
+export function turnoDelPunto(mensajes: MensajePublico[]): { motivo: string | null; restantes: number } {
+  let ultimoDelEquipo = -1;
+  for (let i = mensajes.length - 1; i >= 0; i--) {
+    if (mensajes[i].lado === "equipo") {
+      ultimoDelEquipo = i;
+      break;
+    }
+  }
+  if (ultimoDelEquipo === -1 || !mensajes[ultimoDelEquipo].requiere_respuesta) {
+    return { motivo: "Podrás escribir cuando el técnico te pida un dato.", restantes: 0 };
+  }
+  const enviados = mensajes.slice(ultimoDelEquipo + 1).filter((m) => m.lado === "punto").length;
+  const restantes = Math.max(0, MAX_MENSAJES_PUNTO - enviados);
+  if (restantes === 0) {
+    return {
+      motivo: `Ya enviaste ${MAX_MENSAJES_PUNTO} mensajes. Espera a que el técnico te responda.`,
+      restantes: 0,
+    };
+  }
+  return { motivo: null, restantes };
+}
+
+/** ¿El mensaje lo escribió el punto? (los seguimientos viejos sin autor_id se reconocen por el nombre) */
+function esDelPunto(
+  m: { autor_id: string | null; autor: string },
+  ticket: { user_id: string; nombre: string }
+): boolean {
+  return m.autor_id === ticket.user_id || (m.autor_id === null && m.autor === ticket.nombre);
+}
+
 async function buscarTicket(id: string) {
   const [ticket] = await db
     .select()
@@ -101,6 +141,7 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
         autor_rol: users.rol,
         tipo: incidentComments.tipo,
         interno: incidentComments.interno,
+        requiere_respuesta: incidentComments.requiere_respuesta,
         texto: incidentComments.texto,
         imagenes: incidentComments.imagenes,
         fecha: incidentComments.fecha,
@@ -126,6 +167,7 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
         lado: "punto",
         es_mio: ticket.user_id === user.userId,
         interno: false,
+        requiere_respuesta: false,
         texto: ticket.descripcion,
         imagenes: ticket.imagenes ?? [],
         fecha: ticket.created_at,
@@ -133,8 +175,7 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
       },
       // 2. Los mensajes del chat (incluidos los seguimientos viejos)
       ...filas.map((m) => {
-        const delPunto =
-          m.autor_id === ticket.user_id || (m.autor_id === null && m.autor === ticket.nombre);
+        const delPunto = esDelPunto(m, ticket);
         // Al punto, los desarrolladores le aparecen como "Área de Desarrollo"
         const autor =
           !equipo && m.autor_rol === "desarrollador" ? "Área de Desarrollo" : m.autor;
@@ -145,6 +186,7 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
           lado: delPunto ? "punto" : "equipo",
           es_mio: m.autor_id === user.userId,
           interno: m.interno,
+          requiere_respuesta: m.requiere_respuesta,
           texto: m.texto,
           imagenes: m.imagenes ?? [],
           fecha: m.fecha,
@@ -162,6 +204,7 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
         lado: "equipo",
         es_mio: false,
         interno: false,
+        requiere_respuesta: false,
         texto: ticket.solucion,
         imagenes: [],
         fecha: ticket.fecha_cierre ?? ticket.updated_at,
@@ -169,23 +212,31 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
       });
     }
 
-    const motivo = motivoNoPuedeEscribir(ticket, user);
-    res.json({ mensajes, puede_escribir: motivo === null, motivo });
+    let motivo = motivoNoPuedeEscribir(ticket, user);
+    let mensajesRestantes: number | null = null;
+    // El punto solo escribe cuando le piden respuesta, y máximo 3 mensajes
+    if (!motivo && !equipo) {
+      const turno = turnoDelPunto(mensajes);
+      motivo = turno.motivo;
+      mensajesRestantes = turno.restantes;
+    }
+    res.json({ mensajes, puede_escribir: motivo === null, motivo, mensajes_restantes: mensajesRestantes });
   } catch (error) {
     logger.error("List mensajes error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al cargar los mensajes" });
   }
 }
 
-/** POST /incidents/:id/mensajes  body: { texto, imagenes?, interno? } */
+/** POST /incidents/:id/mensajes  body: { texto, imagenes?, interno?, requiere_respuesta? } */
 export async function enviarMensaje(req: Request, res: Response): Promise<void> {
   try {
     const { id } = req.params as { id: string };
     const user = req.user!;
-    const { texto, imagenes, interno } = req.body as {
+    const { texto, imagenes, interno, requiere_respuesta } = req.body as {
       texto: string;
       imagenes?: string[];
       interno?: boolean;
+      requiere_respuesta?: boolean;
     };
 
     if (!texto && !(imagenes && imagenes.length > 0)) {
@@ -205,6 +256,29 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
     }
 
     const equipo = esEquipo(user.rol);
+
+    // El punto solo escribe cuando le piden respuesta, y máximo 3 mensajes
+    if (!equipo) {
+      const publicos = await db
+        .select({
+          autor_id: incidentComments.autor_id,
+          autor: incidentComments.autor,
+          requiere_respuesta: incidentComments.requiere_respuesta,
+        })
+        .from(incidentComments)
+        .where(and(eq(incidentComments.incident_id, id), eq(incidentComments.interno, false)))
+        .orderBy(asc(incidentComments.fecha));
+      const turno = turnoDelPunto(
+        publicos.map((m) => ({
+          lado: esDelPunto(m, ticket) ? "punto" : "equipo",
+          requiere_respuesta: m.requiere_respuesta,
+        }))
+      );
+      if (turno.motivo) {
+        res.status(403).json({ error: turno.motivo });
+        return;
+      }
+    }
     // El punto nunca escribe mensajes internos
     const esInterno = equipo && interno === true;
 
@@ -224,6 +298,8 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
         imagenes: imagenes && imagenes.length > 0 ? imagenes : null,
         tipo: esInterno ? "nota_interna" : "mensaje",
         interno: esInterno,
+        // Solo el equipo pide respuesta, y nunca en una nota interna
+        requiere_respuesta: equipo && !esInterno && requiere_respuesta === true,
       })
       .returning();
 

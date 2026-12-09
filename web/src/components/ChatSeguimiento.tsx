@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Lock, Send, Pencil, Check, X, CheckCircle2 } from "lucide-react";
+import { Camera, Lock, Send, Pencil, Check, X, CheckCircle2, HelpCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import IncidentPhoto from "@/components/IncidentPhoto";
 
@@ -15,6 +15,7 @@ interface Mensaje {
   lado: "punto" | "equipo";
   es_mio: boolean;
   interno: boolean;
+  requiere_respuesta: boolean;
   texto: string;
   imagenes: string[];
   fecha: string;
@@ -48,6 +49,7 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
   const [texto, setTexto] = useState("");
   const [fotos, setFotos] = useState<File[]>([]);
   const [interno, setInterno] = useState(false);
+  const [pedirRespuesta, setPedirRespuesta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [editandoId, setEditandoId] = useState<string | null>(null);
@@ -116,8 +118,10 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
         texto: texto.trim(),
         imagenes: llaves.length > 0 ? llaves : undefined,
         interno,
+        requiere_respuesta: pedirRespuesta && !interno,
       });
       setTexto("");
+      setPedirRespuesta(false);
       setFotos([]);
       setInterno(false);
       await cargar();
@@ -184,6 +188,7 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
                   <span className="font-semibold">{m.autor}</span>
                   {m.tipo === "solicitud" && <span>· Solicitud</span>}
                   {m.interno && <span>· Nota interna</span>}
+                  {m.requiere_respuesta && <span className="text-orange-600 font-semibold">· Pide respuesta</span>}
                   {m.tipo === "solucion" && (
                     <span className="flex items-center gap-1 text-green-600 font-semibold">
                       · <CheckCircle2 size={11} /> Solución
@@ -273,17 +278,32 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
             </div>
           )}
 
-          <button
-            onClick={() => setInterno(!interno)}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border ${
-              interno
-                ? "bg-[#FEF9C3] border-[#FDE68A] text-gray-800"
-                : "bg-white border-gray-200 text-gray-500"
-            }`}
-          >
-            <Lock size={12} />
-            {interno ? "Nota interna: el punto no la ve" : "Mensaje para el punto"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setInterno(!interno)}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border ${
+                interno
+                  ? "bg-[#FEF9C3] border-[#FDE68A] text-gray-800"
+                  : "bg-white border-gray-200 text-gray-500"
+              }`}
+            >
+              <Lock size={12} />
+              {interno ? "Nota interna: el punto no la ve" : "Mensaje para el punto"}
+            </button>
+            {!interno && (
+              <button
+                onClick={() => setPedirRespuesta(!pedirRespuesta)}
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border ${
+                  pedirRespuesta
+                    ? "bg-orange-50 border-orange-300 text-orange-700"
+                    : "bg-white border-gray-200 text-gray-500"
+                }`}
+              >
+                <HelpCircle size={12} />
+                {pedirRespuesta ? "Pide respuesta al punto" : "Informativo: el punto solo lee"}
+              </button>
+            )}
+          </div>
 
           <div className="flex items-end gap-2">
             <input

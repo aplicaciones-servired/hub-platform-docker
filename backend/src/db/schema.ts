@@ -129,6 +129,7 @@ export const incidentComments = pgTable(
     autor_id: uuid("autor_id").references(() => users.id),
     tipo: varchar("tipo", { length: 20 }).notNull().default("mensaje"),
     interno: boolean("interno").notNull().default(false),
+    requiere_respuesta: boolean("requiere_respuesta").notNull().default(false),
     imagenes: text("imagenes").array(),
   },
   (table) => [index("incident_comments_incident_id_idx").on(table.incident_id)]
