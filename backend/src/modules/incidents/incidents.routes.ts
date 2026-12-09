@@ -17,7 +17,7 @@ import {
   reabrirIncident,
 } from "./incidents.controller";
 import { listarMensajes, enviarMensaje } from "./mensajes.controller";
-import { enviarADesarrollo, devolverDeDesarrollo, resolverDesarrollo } from "./desarrollo.controller";
+import { enviarADesarrollo, devolverDeDesarrollo, resolverDesarrollo, tomarTicket, soltarTicket } from "./desarrollo.controller";
 import { validate } from "../../middlewares/validate";
 import {
   createIncidentSchema,
@@ -25,6 +25,7 @@ import {
   commentSchema,
   mensajeSchema,
     motivoDesarrolloSchema,
+    devolverDesarrolloSchema,
   solucionDesarrolloSchema,
   listIncidentsQuerySchema,
   statsQuerySchema,
@@ -32,7 +33,7 @@ import {
   uuidParamsSchema,
 } from "./incidents.schema";
 import { authMiddleware } from "../../middlewares/auth";
-import { adminOnly } from "../../middlewares/admin";
+import { adminOnly, equipoOnly } from "../../middlewares/admin";
 import { z } from "zod";
 
 const router = Router();
@@ -49,7 +50,8 @@ router.use(authMiddleware);
 router.use(incidentsLimiter);
 
 router.post("/", validate(createIncidentSchema), createIncident);
-router.get("/technicians", adminOnly, getTechnicians);
+// Lista de técnicos: la usan admin y técnicos para asignar, y el desarrollador para devolver
+router.get("/technicians", equipoOnly, getTechnicians);
 router.get("/agentes", adminOnly, getAgentes);
 router.get("/stats", adminOnly, validate(statsQuerySchema), getStats);
 router.get("/export-data", adminOnly, validate(exportQuerySchema), exportIncidents);
@@ -64,7 +66,9 @@ router.get("/:id/mensajes", validate({ params: uuidParamsSchema }), listarMensaj
 router.post("/:id/mensajes", validate({ body: mensajeSchema, params: uuidParamsSchema }), enviarMensaje);
 // Área de Desarrollo
 router.post("/:id/desarrollo", validate({ body: motivoDesarrolloSchema, params: uuidParamsSchema }), enviarADesarrollo);
-router.post("/:id/devolver", validate({ body: motivoDesarrolloSchema, params: uuidParamsSchema }), devolverDeDesarrollo);
+router.post("/:id/devolver", validate({ body: devolverDesarrolloSchema, params: uuidParamsSchema }), devolverDeDesarrollo);
+router.post("/:id/tomar", validate({ params: uuidParamsSchema }), tomarTicket);
+router.post("/:id/soltar", validate({ params: uuidParamsSchema }), soltarTicket);
 router.post("/:id/resolver-desarrollo", validate({ body: solucionDesarrolloSchema, params: uuidParamsSchema }), resolverDesarrollo);
 // Reabrir: admin o quien lo resolvió (se revisa dentro, por eso no lleva adminOnly)
 router.post("/:id/reabrir", validate({ params: uuidParamsSchema }), reabrirIncident);

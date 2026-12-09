@@ -245,8 +245,12 @@ export async function listIncidents(
       .select({
         ...getTableColumns(incidents),
         comments_count: sql<number>`(SELECT COUNT(*)::int FROM ${incidentComments} WHERE ${incidentComments.incident_id} = ${incidents.id})`,
-                // Área de Desarrollo: nombre del primer desarrollador que escribió
+                // Área de Desarrollo: nombre del desarrollador que tomó el ticket
         atendido_por_nombre: sql<string | null>`(SELECT ${users.nombre} FROM ${users} WHERE ${users.id} = ${incidents.atendido_por_id})`,
+        // Técnico que lo mandó a Desarrollo: sale preseleccionado al devolverlo
+        // (con alias "ia" y "incidents"."id" escritos completos: Drizzle no pone el nombre de la tabla
+        // y dentro de la subconsulta "id" sería el de incident_asignaciones)
+        tecnico_envio_id: sql<string | null>`(SELECT COALESCE(ia.de_usuario_id, ia.asignado_por_id) FROM incident_asignaciones ia WHERE ia.incident_id = "incidents"."id" AND ia.tipo = 'envio_desarrollo' ORDER BY ia.created_at DESC LIMIT 1)`,
       })
       .from(incidents)
       .where(whereClause)

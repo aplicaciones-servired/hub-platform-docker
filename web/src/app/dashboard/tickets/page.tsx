@@ -74,7 +74,8 @@ export default function TicketsPage() {
   }, [isAdmin]);
 
   useEffect(() => {
-    if (!isAdmin) {
+    // Admin y técnico para asignar; el desarrollador para elegir a quién devolver
+    if (!isAdmin && user?.rol !== "desarrollador") {
       setTechnicians([]);
       return;
     }
@@ -87,7 +88,7 @@ export default function TicketsPage() {
         setTechniciansError(true);
       })
       .finally(() => setTechniciansLoading(false));
-  }, [isAdmin]);
+  }, [isAdmin, user?.rol]);
 
   // Filtros activos en la pantalla. Los usan la tabla y el Excel,
   // así el Excel trae exactamente lo que se ve (en todas las páginas).
@@ -241,10 +242,39 @@ export default function TicketsPage() {
     [fetchTickets, fetchStats, showToast, showAlert]
   );
 
-  const handleDevolver = useCallback(
-    async (ticketId: string, motivo: string) => {
+  // Área de Desarrollo: tomar un ticket "Sin asignar" o soltarlo para que otro lo tome
+  const handleTomar = useCallback(
+    async (ticketId: string) => {
       try {
-        await api.post(`/incidents/${ticketId}/devolver`, { motivo });
+        await api.post(`/incidents/${ticketId}/tomar`, {});
+        showToast("Tomaste el ticket");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo tomar el ticket", msg || "Intenta de nuevo.", "error");
+      }
+      fetchTickets();
+    },
+    [fetchTickets, showToast, showAlert]
+  );
+
+  const handleSoltar = useCallback(
+    async (ticketId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/soltar`, {});
+        showToast("El ticket quedó sin asignar");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo soltar el ticket", msg || "Intenta de nuevo.", "error");
+      }
+      fetchTickets();
+    },
+    [fetchTickets, showToast, showAlert]
+  );
+
+  const handleDevolver = useCallback(
+    async (ticketId: string, motivo: string, tecnicoId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/devolver`, { motivo, tecnico_id: tecnicoId });
         showToast("Ticket devuelto");
         fetchTickets();
       } catch (err) {
@@ -388,6 +418,8 @@ export default function TicketsPage() {
         enAreaDesarrollo: inc.en_area_desarrollo,
         devueltoDesarrollo: inc.devuelto_desarrollo,
         atendidoPor: inc.atendido_por_nombre ?? null,
+        tomadoPorMi: !!user?.id && inc.atendido_por_id === user.id,
+        tecnicoEnvioId: inc.tecnico_envio_id ?? null,
         canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
         // Reabrir: el admin, o quien lo resolvió
         canReopen: user?.rol === "admin" || (!!user?.id && inc.cerrado_por === user.id),
@@ -503,6 +535,9 @@ export default function TicketsPage() {
                 modoDesarrollo={esDesarrollador}
         onDevolver={esDesarrollador ? handleDevolver : undefined}
         onReabrir={handleReabrir}
+        onTomar={esDesarrollador ? handleTomar : undefined}
+        // Soltar: el desarrollador que lo tiene, o el admin para quitárselo
+        onSoltar={esDesarrollador || user?.rol === "admin" ? handleSoltar : undefined}
         technicians={technicians}
         canAssign={isAdmin}
         techniciansLoading={techniciansLoading}

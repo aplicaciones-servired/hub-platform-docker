@@ -21,6 +21,8 @@ export interface Incident {
   devuelto_desarrollo?: boolean;
   atendido_por_id?: string | null;
     atendido_por_nombre?: string | null;
+  // Técnico que lo mandó al Área de Desarrollo (sale preseleccionado al devolver)
+  tecnico_envio_id?: string | null;
   solucion: string | null;
   imagen_url: string | null;
   cerrado_por: string | null;

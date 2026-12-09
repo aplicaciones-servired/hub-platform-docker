@@ -105,6 +105,11 @@ export const motivoDesarrolloSchema = z.object({
   motivo: z.string().trim().min(3, "Escribe el motivo").max(1000),
 });
 
+// Área de Desarrollo: al devolver se elige el técnico que lo recibe
+export const devolverDesarrolloSchema = motivoDesarrolloSchema.extend({
+  tecnico_id: z.string().uuid("Elige el técnico que recibe el ticket"),
+});
+
 // Área de Desarrollo: cómo se resolvió
 export const solucionDesarrolloSchema = z.object({
   solucion: z.string().trim().min(3, "Escribe cómo se resolvió").max(5000),

@@ -19,6 +19,7 @@ type TicketChat = {
   tecnico_id: string | null;
   estado: string;
   en_area_desarrollo: boolean;
+  atendido_por_id?: string | null;
 };
 type UsuarioChat = { userId: string; rol: string };
 
@@ -53,8 +54,10 @@ export function motivoNoPuedeEscribir(ticket: TicketChat, user: UsuarioChat): st
   if (ticket.estado === "resuelto") return "El ticket está resuelto: el chat está cerrado";
   if (user.rol === "admin") return null;
   if (user.rol === "desarrollador") {
-    // Cualquier desarrollador escribe mientras el ticket esté en el área
-    return ticket.en_area_desarrollo ? null : "Este ticket ya no está en el Área de Desarrollo";
+    // Solo el desarrollador que tomó el ticket escribe, y mientras esté en el área
+    if (!ticket.en_area_desarrollo) return "Este ticket ya no está en el Área de Desarrollo";
+    if (!ticket.atendido_por_id) return "Toma el ticket para poder escribir";
+    return ticket.atendido_por_id === user.userId ? null : "Este ticket lo tiene otro desarrollador";
   }
   if (user.rol === "tecnico") {
     if (ticket.tecnico_id === user.userId) return null;
@@ -306,8 +309,6 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
     const cambios: Partial<typeof incidents.$inferInsert> = { updated_at: new Date() };
     // El primer mensaje del equipo en un ticket Abierto lo pasa a En proceso (Pendiente lo cambia una persona)
     if (equipo && !esInterno && ticket.estado === "abierto") cambios.estado = "en_proceso";
-    // El primer desarrollador que escribe "toma" el ticket (para "Atendido por" y el filtro "Sueltos")
-    if (user.rol === "desarrollador" && !ticket.atendido_por_id) cambios.atendido_por_id = user.userId;
     await db.update(incidents).set(cambios).where(eq(incidents.id, id));
 
     res.status(201).json(mensaje);

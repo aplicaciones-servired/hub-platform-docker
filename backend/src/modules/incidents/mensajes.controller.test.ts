@@ -47,11 +47,17 @@ describe("chat de seguimiento: Área de Desarrollo", () => {
   const dev1 = { userId: "dev-1", rol: "desarrollador" };
   const dev2 = { userId: "dev-2", rol: "desarrollador" };
 
-  it("cualquier desarrollador ve y escribe en un ticket que está en el área", () => {
+  it("todos los desarrolladores ven el ticket del área, pero sin tomarlo nadie escribe", () => {
     expect(puedeVer(enArea, dev1)).toBe(true);
     expect(puedeVer(enArea, dev2)).toBe(true);
-    expect(motivoNoPuedeEscribir(enArea, dev1)).toBeNull();
-    expect(motivoNoPuedeEscribir(enArea, dev2)).toBeNull();
+    expect(motivoNoPuedeEscribir(enArea, dev1)).toBe("Toma el ticket para poder escribir");
+  });
+
+  it("solo el desarrollador que tomó el ticket escribe", () => {
+    const tomado = { ...enArea, atendido_por_id: "dev-1" };
+    expect(motivoNoPuedeEscribir(tomado, dev1)).toBeNull();
+    expect(motivoNoPuedeEscribir(tomado, dev2)).toBe("Este ticket lo tiene otro desarrollador");
+    expect(motivoNoPuedeEscribir(tomado, { userId: "admin-1", rol: "admin" })).toBeNull();
   });
 
   it("el desarrollador no ve tickets que nunca pasaron por el área", () => {
@@ -93,4 +99,4 @@ describe("chat de seguimiento: turno del punto", () => {
     const chat = [solicitud, pideRespuesta, delPunto, delPunto, delPunto, pideRespuesta];
     expect(turnoDelPunto(chat)).toEqual({ motivo: null, restantes: 3 });
   });
-});
+});

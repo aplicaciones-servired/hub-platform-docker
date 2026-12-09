@@ -8,8 +8,9 @@ import { sendExpoPush } from "./incidents.controller";
 import { TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
 
 // Área de Desarrollo (fase 2C).
-// Los desarrolladores trabajan como un equipo: el ticket se envía al ÁREA,
-// nunca a un desarrollador por nombre. Cualquiera de ellos puede escribir.
+// El ticket se envía al ÁREA, nunca a un desarrollador por nombre.
+// Llega "Sin asignar": un desarrollador lo TOMA y solo él escribe, resuelve o lo devuelve.
+// Si no puede seguir, lo SUELTA para que otro lo tome (el admin también puede soltarlo).
 
 export const AREA_DESARROLLO = "Área de Desarrollo";
 export const TIPO_DEVOLUCION = "devolucion_area"; // máximo 20 letras (columna tipo)
@@ -26,6 +27,17 @@ async function buscarTicket(id: string) {
 async function nombreDe(userId: string, porDefecto: string): Promise<string> {
   const [fila] = await db.select({ nombre: users.nombre }).from(users).where(eq(users.id, userId)).limit(1);
   return fila?.nombre || porDefecto;
+}
+
+/**
+ * ¿Este usuario trabaja el ticket del área? Devuelve null si sí, o el motivo si no.
+ * El admin siempre puede; un desarrollador, solo si él lo tomó.
+ */
+export function motivoNoTieneElTicket(atendidoPorId: string | null, user: { userId: string; rol: string }): string | null {
+  if (user.rol === "admin") return null;
+  if (!atendidoPorId) return "Primero toma el ticket";
+  if (atendidoPorId !== user.userId) return "Este ticket lo tiene otro desarrollador";
+  return null;
 }
 
 /** POST /incidents/:id/desarrollo  body: { motivo }  (admin o técnico) */
@@ -66,7 +78,7 @@ export async function enviarADesarrollo(req: Request, res: Response): Promise<vo
           atendido_por_id: null,
           tecnico_id: null,
           agente: AREA_DESARROLLO,
-          // Queda Abierto hasta que un desarrollador lo tome (al escribir pasa a En proceso)
+          // Queda Abierto y "Sin asignar" hasta que un desarrollador lo tome
           estado: "abierto",
           updated_at: new Date(),
         })
@@ -115,7 +127,7 @@ export async function devolverDeDesarrollo(req: Request, res: Response): Promise
   try {
     const { id } = req.params as { id: string };
     const user = req.user!;
-    const { motivo } = req.body as { motivo: string };
+    const { motivo, tecnico_id } = req.body as { motivo: string; tecnico_id: string };
 
     if (user.rol !== "desarrollador" && user.rol !== "admin") {
       res.status(403).json({ error: "Solo el Área de Desarrollo puede devolver tickets" });
@@ -135,29 +147,45 @@ export async function devolverDeDesarrollo(req: Request, res: Response): Promise
       res.status(400).json({ error: "El ticket ya está resuelto" });
       return;
     }
+    const sinPermiso = motivoNoTieneElTicket(ticket.atendido_por_id, user);
+    if (sinPermiso) {
+      res.status(403).json({ error: sinPermiso });
+      return;
+    }
+
+    // El técnico que lo recibe: debe existir y estar activo
+    const [tecnico] = await db
+      .select({ id: users.id, nombre: users.nombre })
+      .from(users)
+      .where(and(eq(users.id, tecnico_id), eq(users.rol, "tecnico"), eq(users.estado, "activo"), isNull(users.deleted_at)))
+      .limit(1);
+    if (!tecnico) {
+      res.status(400).json({ error: "Elige un técnico activo para devolverle el ticket" });
+      return;
+    }
 
     const nombre = await nombreDe(user.userId, user.documento);
 
     await db.transaction(async (tx) => {
-      // Vuelve a "Sin asignar", marcado "Devuelto por Desarrollo", para que lo asignen de nuevo
+      // Sale del área asignado al técnico elegido, marcado "Devuelto por Desarrollo".
+      // Al tener responsable pasa a En proceso (misma regla que al asignar). Pendiente se queda.
       await tx
         .update(incidents)
         .set({
           en_area_desarrollo: false,
           devuelto_desarrollo: true,
           atendido_por_id: null,
-          tecnico_id: null,
-          agente: null,
-          // Sin responsable: vuelve a Abierto hasta que lo asignen
-          estado: "abierto",
+          tecnico_id: tecnico.id,
+          agente: tecnico.nombre,
+          estado: ticket.estado === "pendiente" ? "pendiente" : "en_proceso",
           updated_at: new Date(),
         })
         .where(eq(incidents.id, id));
 
       await tx.insert(incidentAsignaciones).values({
         incident_id: id,
-        de_usuario_id: null,
-        a_usuario_id: null,
+        de_usuario_id: ticket.atendido_por_id,
+        a_usuario_id: tecnico.id,
         asignado_por_id: user.userId,
         tipo: TIPO_DEVOLUCION,
         motivo,
@@ -167,7 +195,7 @@ export async function devolverDeDesarrollo(req: Request, res: Response): Promise
         incident_id: id,
         autor: nombre,
         autor_id: user.userId,
-        texto: `Devolvió el ticket desde el Área de Desarrollo. Motivo: ${motivo}`,
+        texto: `Devolvió el ticket desde el Área de Desarrollo a ${tecnico.nombre}. Motivo: ${motivo}`,
         tipo: "nota_interna",
         interno: true,
       });
@@ -199,6 +227,11 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
     }
     if (!ticket.en_area_desarrollo) {
       res.status(403).json({ error: "Solo puedes resolver tickets que están en el Área de Desarrollo" });
+      return;
+    }
+    const sinPermiso = motivoNoTieneElTicket(ticket.atendido_por_id, user);
+    if (sinPermiso) {
+      res.status(403).json({ error: sinPermiso });
       return;
     }
 
@@ -254,3 +287,128 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
     res.status(500).json({ error: "Error al resolver el ticket" });
   }
 }
+
+/** POST /incidents/:id/tomar  (desarrollador): el ticket "Sin asignar" queda a su nombre */
+export async function tomarTicket(req: Request, res: Response): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const user = req.user!;
+
+    if (user.rol !== "desarrollador") {
+      res.status(403).json({ error: "Solo un desarrollador puede tomar tickets del área" });
+      return;
+    }
+
+    const ticket = await buscarTicket(id);
+    if (!ticket) {
+      res.status(404).json({ error: "Incidente no encontrado" });
+      return;
+    }
+    if (!ticket.en_area_desarrollo || ticket.estado === "resuelto") {
+      res.status(400).json({ error: "Este ticket no está pendiente en el Área de Desarrollo" });
+      return;
+    }
+
+    const nombre = await nombreDe(user.userId, user.documento);
+
+    const tomado = await db.transaction(async (tx) => {
+      // "atendido_por_id IS NULL" dentro del mismo UPDATE: si dos lo toman a la vez, solo uno gana
+      const [fila] = await tx
+        .update(incidents)
+        .set({
+          atendido_por_id: user.userId,
+          // Al tener responsable pasa a En proceso. Pendiente se queda.
+          estado: ticket.estado === "abierto" ? "en_proceso" : ticket.estado,
+          updated_at: new Date(),
+        })
+        .where(
+          and(
+            eq(incidents.id, id),
+            eq(incidents.en_area_desarrollo, true),
+            isNull(incidents.atendido_por_id),
+            ne(incidents.estado, "resuelto")
+          )
+        )
+        .returning();
+      if (!fila) return null;
+
+      await tx.insert(incidentComments).values({
+        incident_id: id,
+        autor: nombre,
+        autor_id: user.userId,
+        texto: "Tomó el ticket",
+        tipo: "nota_interna",
+        interno: true,
+      });
+      return fila;
+    });
+
+    if (!tomado) {
+      res.status(409).json({ error: "Otro desarrollador ya tomó este ticket" });
+      return;
+    }
+    res.json(tomado);
+  } catch (error) {
+    logger.error("Tomar ticket error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al tomar el ticket" });
+  }
+}
+
+/** POST /incidents/:id/soltar  (el desarrollador que lo tiene, o el admin): vuelve a "Sin asignar" */
+export async function soltarTicket(req: Request, res: Response): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const user = req.user!;
+
+    if (user.rol !== "desarrollador" && user.rol !== "admin") {
+      res.status(403).json({ error: "Solo el Área de Desarrollo o el administrador puede soltar tickets" });
+      return;
+    }
+
+    const ticket = await buscarTicket(id);
+    if (!ticket) {
+      res.status(404).json({ error: "Incidente no encontrado" });
+      return;
+    }
+    if (!ticket.en_area_desarrollo || ticket.estado === "resuelto" || !ticket.atendido_por_id) {
+      res.status(400).json({ error: "Este ticket no lo tiene ningún desarrollador" });
+      return;
+    }
+    if (user.rol === "desarrollador" && ticket.atendido_por_id !== user.userId) {
+      res.status(403).json({ error: "Solo puedes soltar un ticket que tomaste tú" });
+      return;
+    }
+
+    const nombre = await nombreDe(user.userId, user.documento);
+    const deQuien = await nombreDe(ticket.atendido_por_id, "el desarrollador");
+
+    const suelto = await db.transaction(async (tx) => {
+      const [fila] = await tx
+        .update(incidents)
+        // Sin responsable vuelve a Abierto (misma regla que al quitar el técnico)
+        .set({ atendido_por_id: null, estado: "abierto", updated_at: new Date() })
+        .where(and(eq(incidents.id, id), eq(incidents.atendido_por_id, ticket.atendido_por_id!)))
+        .returning();
+      if (!fila) return null;
+
+      await tx.insert(incidentComments).values({
+        incident_id: id,
+        autor: nombre,
+        autor_id: user.userId,
+        texto: user.userId === ticket.atendido_por_id ? "Soltó el ticket" : `Le quitó el ticket a ${deQuien}`,
+        tipo: "nota_interna",
+        interno: true,
+      });
+      return fila;
+    });
+
+    if (!suelto) {
+      res.status(409).json({ error: "El ticket cambió mientras lo soltabas. Recarga e intenta de nuevo." });
+      return;
+    }
+    res.json(suelto);
+  } catch (error) {
+    logger.error("Soltar ticket error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al soltar el ticket" });
+  }
+}
