@@ -10,6 +10,7 @@ import {
   getStats,
   getAgentes,
   getTechnicians,
+  getDesarrolladores,
   deleteIncident,
   exportIncidents,
   unreadCount,
@@ -33,7 +34,7 @@ import {
   uuidParamsSchema,
 } from "./incidents.schema";
 import { authMiddleware } from "../../middlewares/auth";
-import { adminOnly, equipoOnly } from "../../middlewares/admin";
+import { adminOnly, equipoOnly, soloAdmin } from "../../middlewares/admin";
 import { z } from "zod";
 
 const router = Router();
@@ -52,6 +53,7 @@ router.use(incidentsLimiter);
 router.post("/", validate(createIncidentSchema), createIncident);
 // Lista de técnicos: la usan admin y técnicos para asignar, y el desarrollador para devolver
 router.get("/technicians", equipoOnly, getTechnicians);
+router.get("/desarrolladores", soloAdmin, getDesarrolladores);
 router.get("/agentes", adminOnly, getAgentes);
 router.get("/stats", adminOnly, validate(statsQuerySchema), getStats);
 router.get("/export-data", adminOnly, validate(exportQuerySchema), exportIncidents);

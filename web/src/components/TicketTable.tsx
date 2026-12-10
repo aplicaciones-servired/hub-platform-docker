@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2, RotateCcw, Hand, LogOut } from "lucide-react";
 import { STATUS_ACTION_COLORS } from "@/lib/styles";
 import { formatTicketId } from "@/lib/utils";
@@ -42,7 +42,7 @@ const STATUS_BADGES: Record<string, string> = {
 interface TicketTableProps {
   tickets: TicketRow[];
   onStatusChange: (ticketId: string, newStatus: string, comentario?: string) => void;
-  onViewDetail: (ticketId: string) => void;
+  onViewDetail: (ticketId: string, desdeAcciones?: boolean) => void;
   onAssignAgent: (ticketId: string, technicianId: string | null) => void;
   onResolve?: (ticketId: string) => void;
   onSendToDesarrollo?: (ticketId: string, motivo: string) => void;
@@ -51,6 +51,9 @@ interface TicketTableProps {
   onReabrir?: (ticketId: string) => void;
   onTomar?: (ticketId: string) => void;
   onSoltar?: (ticketId: string) => void;
+  // Volver desde el detalle: reabre las Acciones de este ticket
+  reabrirAccionesDe?: string | null;
+  onAccionesReabiertas?: () => void;
   technicians?: Technician[];
   canAssign?: boolean;
   canChangeStatus?: boolean;
@@ -83,6 +86,8 @@ function ActionMenu({
   tecnicoEnvioId,
   onTomar,
   onSoltar,
+  abrirAhora,
+  onAbierto,
 }: {
   ticketId: string;
   currentStatus: string;
@@ -94,7 +99,7 @@ function ActionMenu({
   techniciansLoading: boolean;
   techniciansError: boolean;
   onStatusChange: (id: string, status: string, comentario?: string) => void;
-  onViewDetail: (id: string) => void;
+  onViewDetail: (id: string, desdeAcciones?: boolean) => void;
   onAssignAgent: (id: string, technicianId: string | null) => void;
   onResolve?: (id: string) => void;
   enAreaDesarrollo?: boolean;
@@ -108,6 +113,8 @@ function ActionMenu({
   tecnicoEnvioId?: string | null;
   onTomar?: (id: string) => void;
   onSoltar?: (id: string) => void;
+  abrirAhora?: boolean;
+  onAbierto?: () => void;
 }) {
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
@@ -117,6 +124,14 @@ function ActionMenu({
   const [motivo, setMotivo] = useState("");
   const [showDevolver, setShowDevolver] = useState(false);
   const [tecnicoDevolver, setTecnicoDevolver] = useState("");
+
+  // Al volver desde el detalle (flecha), se reabren estas Acciones
+  useEffect(() => {
+    if (abrirAhora) {
+      setOpen(true);
+      onAbierto?.();
+    }
+  }, [abrirAhora, onAbierto]);
 
   const statusOptions = [
     { label: "Pendiente", value: "pendiente", icon: Clock, color: STATUS_ACTION_COLORS.pendiente },
@@ -168,7 +183,7 @@ function ActionMenu({
             <div className="p-5 space-y-5">
               <button
                 onClick={() => {
-                  onViewDetail(ticketId);
+                  onViewDetail(ticketId, true);
                   setOpen(false);
                 }}
                 className="w-full flex items-center justify-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200"
@@ -348,10 +363,8 @@ function ActionMenu({
                       {technicians.map((technician) => (
                         <button
                           key={technician.id}
-                          onClick={() => {
-                            onAssignAgent(ticketId, technician.id);
-                            setOpen(false);
-                          }}
+                          // No se cierra: el cuadro sigue abierto y muestra el técnico nuevo
+                          onClick={() => onAssignAgent(ticketId, technician.id)}
                           className="flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-[#EEEDF8] dark:hover:bg-gray-800"
                         >
                           <span>
@@ -369,10 +382,7 @@ function ActionMenu({
                   )}
                   {currentTecnicoId && (
                     <button
-                      onClick={() => {
-                        onAssignAgent(ticketId, null);
-                        setOpen(false);
-                      }}
+                      onClick={() => onAssignAgent(ticketId, null)}
                       className="mt-2 text-xs font-medium text-red-600 hover:underline"
                     >
                       Quitar asignación
@@ -528,6 +538,8 @@ export default function TicketTable({
   onReabrir,
   onTomar,
   onSoltar,
+  reabrirAccionesDe,
+  onAccionesReabiertas,
   technicians = [],
   canAssign = false,
   canChangeStatus = false,
@@ -611,6 +623,19 @@ export default function TicketTable({
                   {ticket.devueltoDesarrollo ? "Devuelto" : "Fuera del área"}
                 </span>
               )
+            ) : ticket.enAreaDesarrollo ? (
+              // En el Área de Desarrollo: el admin ve si un desarrollador ya lo tomó
+              <span className="flex flex-col items-start gap-0.5">
+                <span
+                  className="block max-w-full truncate text-[12px] font-semibold text-orange-600 dark:text-orange-400 font-inter"
+                  title={ticket.atendidoPor || "Área de Desarrollo"}
+                >
+                  {ticket.atendidoPor || "Área de Desarrollo"}
+                </span>
+                <span className="text-[11px] text-gray-500 dark:text-gray-400 font-inter">
+                  {ticket.atendidoPor ? "Desarrollo" : "Sin tomar"}
+                </span>
+              </span>
             ) : ticket.devueltoDesarrollo ? (
               // Devuelto por Desarrollo: el técnico que lo recibió y la marca
               <span className="flex flex-col items-start gap-1">
@@ -671,6 +696,8 @@ export default function TicketTable({
               tecnicoEnvioId={ticket.tecnicoEnvioId}
               onTomar={onTomar}
               onSoltar={onSoltar}
+              abrirAhora={reabrirAccionesDe === ticket.id}
+              onAbierto={onAccionesReabiertas}
             />
           </div>
         </div>

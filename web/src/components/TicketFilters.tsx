@@ -18,6 +18,9 @@ interface TicketFiltersProps {
   asignadoFilter?: string;                               // "Todos", "sin_asignar" o el id de un técnico
   tecnicos?: { id: string; nombre: string }[];           // Lista para el filtro "Asignado a"
   onAsignadoChange?: (v: string) => void;                // Si no se pasa, el filtro no se muestra
+  desarrolladorFilter?: string;                          // "Todos" o el id de un desarrollador
+  desarrolladores?: { id: string; nombre: string }[];    // Lista para el filtro "Desarrollador"
+  onDesarrolladorChange?: (v: string) => void;           // Solo el admin (si no se pasa, no se muestra)
 }
 
 const selectClass =
@@ -37,6 +40,9 @@ export default function TicketFilters({
   asignadoFilter = "Todos",
   tecnicos = [],
   onAsignadoChange,
+  desarrolladorFilter = "Todos",
+  desarrolladores = [],
+  onDesarrolladorChange,
   onExport,
 }: TicketFiltersProps) {
   return (
@@ -135,6 +141,29 @@ export default function TicketFilters({
             {tecnicos.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.nombre}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={14}
+            color="#9CA3AF"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          />
+        </div>
+      )}
+
+      {/* Filtro: Desarrollador (solo el admin): los tickets que tomó, en curso o resueltos */}
+      {onDesarrolladorChange && (
+        <div className="relative">
+          <select
+            value={desarrolladorFilter}
+            onChange={(e) => onDesarrolladorChange(e.target.value)}
+            className={`${selectClass} max-w-[230px]`}
+          >
+            <option value="Todos">Desarrollador: Todos</option>
+            {desarrolladores.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.nombre}
               </option>
             ))}
           </select>

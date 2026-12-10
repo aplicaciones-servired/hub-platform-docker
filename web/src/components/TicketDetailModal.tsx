@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Clock, User, Phone, MapPin } from "lucide-react";
+import { X, Clock, User, Phone, MapPin, ArrowLeft } from "lucide-react";
 import type { Incident } from "@hub/shared/types/incident";
 import { STATUS_BADGES } from "@/lib/styles";
 import { formatDate, ESTADO_LABELS, formatTicketId } from "@/lib/utils";
@@ -10,11 +10,12 @@ import ChatSeguimiento from "@/components/ChatSeguimiento";
 interface TicketDetailModalProps {
   incident: Incident | null;
   onClose: () => void;
+  onBack?: () => void; // Flecha "Volver a Acciones" (solo si se abrió desde Acciones)
 }
 
 // Detalle del ticket (izquierda) y chat de seguimiento (derecha).
 // El historial de seguimiento ahora vive dentro del chat.
-export default function TicketDetailModal({ incident, onClose }: TicketDetailModalProps) {
+export default function TicketDetailModal({ incident, onClose, onBack }: TicketDetailModalProps) {
   if (!incident) return null;
 
   const status = ESTADO_LABELS[incident.estado] || incident.estado;
@@ -35,6 +36,15 @@ export default function TicketDetailModal({ incident, onClose }: TicketDetailMod
             {/* Header */}
             <div className="bg-[#F8F8FC] dark:bg-gray-950 px-6 py-5 border-b border-gray-200 dark:border-gray-700 flex items-start justify-between rounded-t-2xl">
               <div>
+                {onBack && (
+                  <button
+                    onClick={onBack}
+                    className="mb-2 -ml-1 flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-[13px] font-semibold text-[#25207E] dark:text-indigo-300 hover:underline"
+                  >
+                    <ArrowLeft size={16} strokeWidth={2.5} />
+                    Volver a Acciones
+                  </button>
+                )}
                 <div className="flex items-center gap-3 mb-2">
                   <span className="text-base font-bold text-gray-900 dark:text-white font-inter">
                     {formatTicketId(incident.id)}
@@ -73,11 +83,22 @@ export default function TicketDetailModal({ incident, onClose }: TicketDetailMod
                 <InfoBlock icon={Clock} label="Estado" value={status} />
 
                 <div className="col-span-2">
-                  <InfoBlock icon={User} label="Técnico asignado" value={incident.agente || "Sin asignar"} />
+                  <InfoBlock
+                    icon={User}
+                    label={incident.en_area_desarrollo ? "Asignado" : "Técnico asignado"}
+                    value={
+                      incident.en_area_desarrollo
+                        ? // En el área: quién lo tomó, o que nadie lo ha tomado
+                          incident.atendido_por_nombre
+                          ? `Área de Desarrollo: ${incident.atendido_por_nombre}`
+                          : "Área de Desarrollo (sin tomar)"
+                        : incident.agente || "Sin asignar"
+                    }
+                  />
                 </div>
                 {incident.estado === "resuelto" && (
                   <>
-                    <InfoBlock icon={User} label="Cerrado por" value={incident.cerrado_por_nombre || "—"} />
+                    <InfoBlock icon={User} label="Resuelto por" value={incident.cerrado_por_nombre || "—"} />
                     <InfoBlock icon={Clock} label="Fecha de cierre" value={incident.fecha_cierre ? formatDate(incident.fecha_cierre) : "—"} />
                   </>
                 )}
@@ -141,4 +162,4 @@ function InfoBlock({
       </div>
     </div>
   );
-}
+}

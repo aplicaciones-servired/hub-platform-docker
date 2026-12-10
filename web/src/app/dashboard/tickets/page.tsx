@@ -42,6 +42,12 @@ export default function TicketsPage() {
   const [grupoFilter, setGrupoFilter] = useState("Todos");
   const [tipoFilter, setTipoFilter] = useState("Todos");
   const [asignadoFilter, setAsignadoFilter] = useState("Todos");
+  // Filtro "Desarrollador" (solo el admin)
+  const [desarrolladorFilter, setDesarrolladorFilter] = useState("Todos");
+  const [desarrolladores, setDesarrolladores] = useState<{ id: string; nombre: string }[]>([]);
+  // Si el detalle se abrió desde Acciones, la flecha "volver" reabre las Acciones de ese ticket
+  const [detalleDesdeAcciones, setDetalleDesdeAcciones] = useState(false);
+  const [reabrirAccionesDe, setReabrirAccionesDe] = useState<string | null>(null);
   // Mis Tickets empieza en "Todos" (lo pendiente, sea viejo o nuevo);
   // Gestión de Tickets empieza en "Últimos 30 días"
   const [dateFilter, setDateFilter] = useState(isTechnicianQueue ? "all" : "30d");
@@ -104,10 +110,20 @@ export default function TicketsPage() {
       categoria: tipoFilter !== "Todos" ? tipoFilter : undefined,
       grupo: tipoFilter === "Todos" && grupoFilter !== "Todos" ? grupoFilter : undefined,
       asignado: !isTechnicianQueue && asignadoFilter !== "Todos" ? asignadoFilter : undefined,
+      desarrollador: user?.rol === "admin" && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
       start: range.start || undefined,
       end: range.end || undefined,
     };
-  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos]);
+  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, desarrolladorFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos, user?.rol]);
+
+  // Lista de desarrolladores para el filtro (solo el admin)
+  useEffect(() => {
+    if (user?.rol !== "admin") return;
+    api
+      .get<{ id: string; nombre: string }[]>("/incidents/desarrolladores")
+      .then(setDesarrolladores)
+      .catch(() => setDesarrolladores([]));
+  }, [user?.rol]);
 
   const fetchTickets = useCallback(() => {
     setLoading(true);
@@ -196,11 +212,12 @@ export default function TicketsPage() {
   );
 
   const handleViewDetail = useCallback(
-    async (ticketId: string) => {
+    async (ticketId: string, desdeAcciones = false) => {
       try {
         const incident = await api.get<IncidentItem>(
           `/incidents/${ticketId}`
         );
+        setDetalleDesdeAcciones(desdeAcciones);
         setSelectedIncident(incident);
       } catch (err) {
         logger.error("Detail error", { error: err instanceof Error ? err.message : err });
@@ -506,6 +523,16 @@ export default function TicketsPage() {
               }
             : undefined
         }
+        desarrolladorFilter={desarrolladorFilter}
+        desarrolladores={desarrolladores}
+        onDesarrolladorChange={
+          user?.rol === "admin"
+            ? (v) => {
+                setDesarrolladorFilter(v);
+                setPage(1);
+              }
+            : undefined
+        }
         onExport={isAdmin ? handleExport : undefined}
       />
 
@@ -535,6 +562,8 @@ export default function TicketsPage() {
                 modoDesarrollo={esDesarrollador}
         onDevolver={esDesarrollador ? handleDevolver : undefined}
         onReabrir={handleReabrir}
+        reabrirAccionesDe={reabrirAccionesDe}
+        onAccionesReabiertas={() => setReabrirAccionesDe(null)}
         onTomar={esDesarrollador ? handleTomar : undefined}
         // Soltar: el desarrollador que lo tiene, o el admin para quitárselo
         onSoltar={esDesarrollador || user?.rol === "admin" ? handleSoltar : undefined}
@@ -560,6 +589,16 @@ export default function TicketsPage() {
             setSelectedIncident(null);
             fetchTickets();
           }}
+          // Flecha "Volver a Acciones": solo si el detalle se abrió desde Acciones
+          onBack={
+            detalleDesdeAcciones
+              ? () => {
+                  setReabrirAccionesDe(selectedIncident.id);
+                  setSelectedIncident(null);
+                  fetchTickets();
+                }
+              : undefined
+          }
         />
       )}
 

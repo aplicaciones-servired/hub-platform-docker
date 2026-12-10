@@ -10,6 +10,23 @@ import { logger } from "../../lib/logger";
 const ROLES_EQUIPO = ["admin", "tecnico", "desarrollador"];
 
 /** Admin, técnicos y desarrolladores: ven los mensajes internos */
+/**
+ * Cómo se firma el cierre de un ticket. Si lo resolvió un desarrollador:
+ * el equipo ve "Área de Desarrollo: [nombre]" y el punto solo "Área de Desarrollo".
+ * Si lo resolvió otra persona: su nombre. Devuelve null si no hay quién.
+ */
+export async function firmaDeCierre(cerradoPorId: string | null, paraEquipo: boolean): Promise<string | null> {
+  if (!cerradoPorId) return null;
+  const [quien] = await db
+    .select({ nombre: users.nombre, rol: users.rol })
+    .from(users)
+    .where(eq(users.id, cerradoPorId))
+    .limit(1);
+  if (!quien) return null;
+  if (quien.rol === "desarrollador") return paraEquipo ? `Área de Desarrollo: ${quien.nombre}` : "Área de Desarrollo";
+  return quien.nombre;
+}
+
 export function esEquipo(rol: string | null | undefined): boolean {
   return !!rol && ROLES_EQUIPO.includes(rol);
 }
@@ -200,10 +217,12 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
 
     // 3. Tickets viejos: su solución se muestra al final, marcada "Solución"
     if (ticket.estado === "resuelto" && ticket.solucion && !filas.some((f) => f.tipo === "solucion")) {
+      // Si la resolvió el Área de Desarrollo, se firma con el área (y el nombre solo para el equipo)
+      const firma = await firmaDeCierre(ticket.cerrado_por, equipo);
       mensajes.push({
         id: `solucion-${ticket.id}`,
         tipo: "solucion",
-        autor: ticket.agente || "Soporte",
+        autor: (firma?.startsWith("Área de Desarrollo") ? firma : null) || ticket.agente || "Soporte",
         lado: "equipo",
         es_mio: false,
         interno: false,

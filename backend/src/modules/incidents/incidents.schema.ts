@@ -136,6 +136,8 @@ const filtrosTickets = {
   asignado: z
     .union([z.literal("sin_asignar"), z.literal("area_desarrollo"), z.literal("devueltos"), z.string().uuid()])
     .optional(),
+  // Tickets que tomó un desarrollador en particular (filtro del admin)
+  desarrollador: z.string().uuid().optional(),
   // Área de Desarrollo: solo los que ningún desarrollador ha tomado
   sueltos: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
   start: z

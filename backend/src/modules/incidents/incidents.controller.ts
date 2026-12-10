@@ -8,7 +8,7 @@ import { escapeLike } from "../../lib/like";
 import { colombiaDayStart, colombiaDayEnd } from "../../lib/dates";
 import { isAdminRole } from "../../middlewares/admin";
 import { GRUPOS_CATEGORIA } from "./incidents.schema";
-import { pasoPorDesarrollo, TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
+import { pasoPorDesarrollo, TIPO_ENVIO_DESARROLLO, firmaDeCierre } from "./mensajes.controller";
 
 type ExpoPushMessage = { to: string } & Record<string, unknown>;
 
@@ -149,6 +149,7 @@ export function condicionesDeFiltro(
   const categoria = q.categoria as string | undefined;
   const grupo = q.grupo as keyof typeof GRUPOS_CATEGORIA | undefined;
   const asignado = q.asignado as string | undefined;
+  const desarrollador = q.desarrollador as string | undefined;
 
   const conditions: SQL[] = [isNull(incidents.deleted_at)];
 
@@ -211,6 +212,11 @@ export function condicionesDeFiltro(
     conditions.push(eq(incidents.devuelto_desarrollo, true));
   } else if (asignado) {
     conditions.push(eq(incidents.tecnico_id, asignado));
+  }
+
+  // Filtro "Desarrollador": los tickets que tomó (en curso o ya resueltos por él)
+  if (desarrollador) {
+    conditions.push(eq(incidents.atendido_por_id, desarrollador));
   }
 
   // Área de Desarrollo: los que ningún desarrollador ha tomado todavía
@@ -302,14 +308,15 @@ export async function getIncident(
       return;
     }
 
-    let cerrado_por_nombre: string | null = null;
-    if (incident.cerrado_por) {
-      const [user] = await db
-        .select({ nombre: users.nombre })
-        .from(users)
-        .where(and(eq(users.id, incident.cerrado_por), isNull(users.deleted_at)))
-        .limit(1);
-      cerrado_por_nombre = user?.nombre || null;
+    // "Resuelto por": si fue un desarrollador, "Área de Desarrollo: [nombre]" (al punto, sin el nombre)
+    const paraEquipo = isAdminRole(req.user!.rol) || req.user!.rol === "desarrollador";
+    const cerrado_por_nombre = await firmaDeCierre(incident.cerrado_por, paraEquipo);
+
+    // Desarrollador que tomó el ticket (solo para el equipo)
+    let atendido_por_nombre: string | null = null;
+    if (paraEquipo && incident.atendido_por_id) {
+      const [dev] = await db.select({ nombre: users.nombre }).from(users).where(eq(users.id, incident.atendido_por_id)).limit(1);
+      atendido_por_nombre = dev?.nombre || null;
     }
 
     const comments = await db
@@ -326,7 +333,7 @@ export async function getIncident(
       )
       .orderBy(desc(incidentComments.fecha));
 
-    res.json({ ...incident, cerrado_por_nombre, comments });
+    res.json({ ...incident, cerrado_por_nombre, atendido_por_nombre, comments });
   } catch (error) {
     logger.error("Get incident error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al obtener el incidente" });
@@ -755,6 +762,21 @@ export async function getAgentes(
   } catch (error) {
     logger.error("Get agentes error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al listar agentes" });
+  }
+}
+
+/** GET /incidents/desarrolladores — para el filtro "Desarrollador" del admin (incluye inactivos: hay historial) */
+export async function getDesarrolladores(_req: Request, res: Response): Promise<void> {
+  try {
+    const lista = await db
+      .select({ id: users.id, nombre: users.nombre })
+      .from(users)
+      .where(and(eq(users.rol, "desarrollador"), isNull(users.deleted_at)))
+      .orderBy(users.nombre);
+    res.json(lista);
+  } catch (error) {
+    logger.error("Get desarrolladores error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al obtener los desarrolladores" });
   }
 }
 
