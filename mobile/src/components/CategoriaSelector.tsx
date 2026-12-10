@@ -1,25 +1,25 @@
 import { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import { Wrench, Monitor, ArrowRight } from "lucide-react-native";
-import { CATEGORIAS, GRUPOS, GrupoProblema, getGrupoDeCategoria } from "../constants/categorias";
+import { Wrench, Monitor, Network, ArrowRight } from "lucide-react-native";
+import { CATEGORIAS, GRUPOS, GrupoProblema, getGrupoDeCategoria, esGrupo } from "../constants/categorias";
 
 interface CategoriaSelectorProps {
   value: string;                       // Código del tipo elegido ("" si no hay)
   onChange: (codigo: string) => void;  // Se ejecuta al tocar un tipo
   error?: string;                      // Mensaje si no eligió ninguno
-  grupoInicial?: string;               // Grupo que llega desde Inicio ("fisico" o "tecnologico")
+  grupoInicial?: string;               // Grupo que llega desde Inicio ("fisico", "infraestructura" o "tecnologico")
 }
 
-const ICONOS: Record<GrupoProblema, typeof Wrench> = { fisico: Wrench, tecnologico: Monitor };
+const ICONOS: Record<GrupoProblema, typeof Wrench> = { fisico: Wrench, infraestructura: Network, tecnologico: Monitor };
 
 // Elegir el tipo de problema en dos pasos, con botones grandes:
-// 1. ¿Es un problema con equipos o con programas?
+// 1. ¿Es un problema con equipos, de infraestructura o con programas?
 // 2. ¿Cuál problema exactamente?
-// Al final de cada lista hay un botón para pasar a la otra, por si no lo encuentra.
+// Al final de cada lista hay botones para pasar a los otros grupos, por si no lo encuentra.
 export default function CategoriaSelector({ value, onChange, error, grupoInicial }: CategoriaSelectorProps) {
   const inicial =
     getGrupoDeCategoria(value) ??
-    (grupoInicial === "fisico" || grupoInicial === "tecnologico" ? grupoInicial : null);
+    (esGrupo(grupoInicial) ? grupoInicial : null);
   const [grupo, setGrupo] = useState<GrupoProblema | null>(inicial);
 
   // Si el tipo o el grupo llegan después (desde Inicio), se abre ese grupo
@@ -28,7 +28,7 @@ export default function CategoriaSelector({ value, onChange, error, grupoInicial
     if (g) setGrupo(g);
   }, [value]);
   useEffect(() => {
-    if (grupoInicial === "fisico" || grupoInicial === "tecnologico") setGrupo(grupoInicial);
+    if (esGrupo(grupoInicial)) setGrupo(grupoInicial);
   }, [grupoInicial]);
 
   const elegirGrupo = (g: GrupoProblema) => {
@@ -37,7 +37,7 @@ export default function CategoriaSelector({ value, onChange, error, grupoInicial
     if (getGrupoDeCategoria(value) !== g) onChange("");
   };
 
-  const otroGrupo = GRUPOS.find((g) => g.id !== grupo);
+  const otrosGrupos = GRUPOS.filter((g) => g.id !== grupo);
   const tipos = CATEGORIAS.filter((c) => c.grupo === grupo);
 
   return (
@@ -49,7 +49,7 @@ export default function CategoriaSelector({ value, onChange, error, grupoInicial
         Tipo de problema
       </Text>
 
-      {/* PASO 1: los dos grupos */}
+      {/* PASO 1: los tres grupos */}
       <Text style={{ fontSize: 14, color: "#4B5563", fontFamily: "Inter_400Regular", marginBottom: 8, marginLeft: 4 }}>
         1. ¿Qué tipo de problema tienes?
       </Text>
@@ -175,9 +175,10 @@ export default function CategoriaSelector({ value, onChange, error, grupoInicial
             );
           })}
 
-          {/* Botón para pasar a la otra lista si no encuentra su problema */}
-          {otroGrupo ? (
+          {/* Botones para pasar a los otros grupos si no encuentra su problema */}
+          {otrosGrupos.map((otroGrupo) => (
             <TouchableOpacity
+              key={otroGrupo.id}
               onPress={() => elegirGrupo(otroGrupo.id)}
               activeOpacity={0.7}
               accessibilityRole="button"
@@ -204,7 +205,7 @@ export default function CategoriaSelector({ value, onChange, error, grupoInicial
               </View>
               <ArrowRight size={20} color="#201A7A" strokeWidth={2.5} />
             </TouchableOpacity>
-          ) : null}
+          ))}
         </View>
       ) : null}
 
@@ -213,4 +214,4 @@ export default function CategoriaSelector({ value, onChange, error, grupoInicial
       ) : null}
     </View>
   );
-}
+}

@@ -2,50 +2,58 @@ import { z } from "zod";
 
 // Tipos de incidente válidos. Deben coincidir con los códigos de
 // mobile/src/constants/categorias.ts y web/src/lib/categorias.ts
+// Los códigos NO se cambian nunca (están guardados en los tickets); el grupo sí se puede mover.
 export const CATEGORIAS_INCIDENTE = [
-  // Problemas con programas o internet
+  // Programas
   "aplicativos",
   "bloqueo_usuario",
-  "internet_vpn",
   "otro",
-  // Problemas con equipos o instalaciones
+  // Equipos o instalaciones
   "instalacion_equipo",
   "cambio_hardware",
   "traslado_corresponsal",
   "danos_fisicos",
+  "mantenimiento_preventivo",
+  "impresoras_pda",
+  "otro_fisico",
+  // Infraestructura
+  "internet_vpn",
   "problemas_red",
   "problemas_comunicacion",
-  "mantenimiento_preventivo",
+  "soporte_telecomunicaciones",
+  "energia",
+  "baterias",
   "mto_radios_cctv",
   "entrega_videos_cctv",
   "revision_grabacion",
-  "impresoras_pda",
-  "soporte_telecomunicaciones",
-  "baterias",
-  "energia",
-  "otro_fisico",
+  "otro_infraestructura",
 ] as const;
 
 
 // Tipos de cada grupo, para filtrar en el panel por grupo completo
+// (tecnologico = Programas, fisico = Equipos o instalaciones)
 export const GRUPOS_CATEGORIA = {
-  tecnologico: ["aplicativos", "bloqueo_usuario", "internet_vpn", "otro"],
+  tecnologico: ["aplicativos", "bloqueo_usuario", "otro"],
   fisico: [
     "instalacion_equipo",
     "cambio_hardware",
     "traslado_corresponsal",
     "danos_fisicos",
+    "mantenimiento_preventivo",
+    "impresoras_pda",
+    "otro_fisico",
+  ],
+  infraestructura: [
+    "internet_vpn",
     "problemas_red",
     "problemas_comunicacion",
-    "mantenimiento_preventivo",
+    "soporte_telecomunicaciones",
+    "energia",
+    "baterias",
     "mto_radios_cctv",
     "entrega_videos_cctv",
     "revision_grabacion",
-    "impresoras_pda",
-    "soporte_telecomunicaciones",
-    "baterias",
-    "energia",
-    "otro_fisico",
+    "otro_infraestructura",
   ],
 } as const;
 
@@ -123,7 +131,7 @@ const filtrosTickets = {
   assignedOnly: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
   estado: z.enum(["abierto", "pendiente", "en_proceso", "resuelto"]).optional(),
   categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
-  grupo: z.enum(["fisico", "tecnologico"]).optional(),
+  grupo: z.enum(["fisico", "tecnologico", "infraestructura"]).optional(),
   // "sin_asignar", "area_desarrollo", "devueltos" o el id de un técnico
   asignado: z
     .union([z.literal("sin_asignar"), z.literal("area_desarrollo"), z.literal("devueltos"), z.string().uuid()])
