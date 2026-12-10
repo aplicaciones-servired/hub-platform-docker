@@ -415,6 +415,12 @@ export async function updateIncident(
         .limit(1);
       previousTecnicoId = actual?.tecnico_id ?? null;
       estadoAntesDeAsignar = actual?.estado;
+
+      // Un ticket resuelto está cerrado: no se le asigna ni se le quita el técnico (primero hay que reabrirlo)
+      if (estadoAntesDeAsignar === "resuelto") {
+        res.status(400).json({ error: "El ticket está resuelto. Para asignarlo de nuevo, primero reábrelo." });
+        return;
+      }
     }
 
     let previousEstado: "abierto" | "pendiente" | "en_proceso" | "resuelto" | undefined;

@@ -444,6 +444,17 @@ describe("Incidents Controller", () => {
         expect(setMock.mock.calls[0][0]).not.toHaveProperty("estado");
       });
 
+      it("un ticket Resuelto no se asigna ni se le quita el técnico (400): primero hay que reabrirlo", async () => {
+        for (const tecnico_id of ["tech-2", null]) {
+          const setMock = preparar("resuelto");
+          req.body = { tecnico_id };
+          statusMock.mockClear();
+          await updateIncident(req as Request, res as Response);
+          expect(statusMock).toHaveBeenCalledWith(400);
+          expect(setMock).not.toHaveBeenCalled();
+        }
+      });
+
       it("al quitar el técnico el ticket vuelve a Abierto", async () => {
         const setMock = preparar("en_proceso");
         req.body = { tecnico_id: null };

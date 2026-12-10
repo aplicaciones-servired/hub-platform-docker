@@ -192,6 +192,17 @@ app.use(
     }
 
     // Multer file upload errors
+    // Cuerpo con JSON mal escrito o demasiado grande: es un error de quien envía, no del servidor
+    const tipoError = (err as Error & { type?: string }).type;
+    if (tipoError === "entity.parse.failed") {
+      res.status(400).json({ error: "El cuerpo de la solicitud no es un JSON válido", requestId: req.requestId });
+      return;
+    }
+    if (tipoError === "entity.too.large") {
+      res.status(413).json({ error: "La solicitud es demasiado grande", requestId: req.requestId });
+      return;
+    }
+
     if (err.name === "MulterError") {
       logger.warn(`Upload error: ${err.message}`, { requestId: req.requestId });
       res.status(400).json({ error: "Error al subir el archivo (tipo o tamaño no permitido)", requestId: req.requestId });

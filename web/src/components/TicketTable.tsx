@@ -340,7 +340,13 @@ function ActionMenu({
                 </section>
               )}
 
-              {canAssign && (
+              {/* Resuelto: cerrado. No se asigna ni se quita el técnico hasta reabrirlo */}
+              {canAssign && safeStatus === "resuelto" && canReopen && (
+                <p className="rounded-lg bg-gray-50 dark:bg-gray-800 p-3 text-center text-xs text-gray-500 dark:text-gray-400 font-inter">
+                  Este ticket está resuelto. Para asignarlo a otro técnico, primero reábrelo.
+                </p>
+              )}
+              {canAssign && safeStatus !== "resuelto" && (
                 <section>
                   <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
                     <UserPlus size={16} />
@@ -391,7 +397,7 @@ function ActionMenu({
 
 
                   {/* Área de Desarrollo: se envía al equipo, nunca a un desarrollador por nombre */}
-                  {onSendToDesarrollo && !enAreaDesarrollo && safeStatus !== "resuelto" && (
+                  {onSendToDesarrollo && !enAreaDesarrollo && (
                     <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50 dark:bg-teal-950/30 dark:border-teal-800 p-3">
                       {!showMotivo ? (
                         <button
