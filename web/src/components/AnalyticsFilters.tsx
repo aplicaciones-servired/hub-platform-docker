@@ -10,7 +10,16 @@ import { obtenerTicketsExportacion } from "@/lib/exportar";
 import { logger } from "@/lib/logger";
 import { formatDateRange, getDateRange } from "@/lib/utils";
 
-type IncidentExport = Incident;
+// Lo que trae /incidents/export-data: el ticket más su área y quién lo resolvió
+type IncidentExport = Incident & {
+  area?: "TI" | "Desarrollo";
+  resuelto_por?: string | null;
+};
+// (atendido_por_nombre ya viene en Incident: el desarrollador que tomó el ticket)
+
+// Filtro de área para el Excel y el PDF: TI = soporte técnico; Desarrollo = lo tiene o lo resolvió el Área de Desarrollo
+export type AreaFiltro = "todas" | "TI" | "Desarrollo";
+const AREA_LABEL: Record<AreaFiltro, string> = { todas: "Todas las áreas", TI: "Área TI", Desarrollo: "Área de Desarrollo" };
 
 export type FilterPreset = "today" | "week" | "month" | "30d" | "custom";
 
@@ -119,7 +128,8 @@ async function handleExport(
   donutData: DonutDataPoint[],
   appliedRange: { start: string; end: string } | null,
   filter: FilterPreset,
-  selectedAgente?: string
+  selectedAgente?: string,
+  areaFiltro: AreaFiltro = "todas"
 ) {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
@@ -136,7 +146,9 @@ async function handleExport(
   });
 
   const effectiveRange = appliedRange || getDateRange(filter);
-  const filtroLabel = selectedAgente ? `  ·  FILTRO APLICADO: Técnico — ${selectedAgente} (solo sus tickets)` : "";
+  const filtroLabel =
+    (selectedAgente ? `  ·  FILTRO APLICADO: Técnico — ${selectedAgente} (solo sus tickets)` : "") +
+    (areaFiltro !== "todas" ? `  ·  ${AREA_LABEL[areaFiltro]}` : "");
   const rangeLabel = `Rango: ${formatDateRange(effectiveRange.start, effectiveRange.end)}  ·  Generado: ${generatedAt}${filtroLabel}`;
   const rangeSuffix = `_${effectiveRange.start}_${effectiveRange.end}`;
 
@@ -145,6 +157,7 @@ async function handleExport(
   try {
     incidents = await obtenerTicketsExportacion<IncidentExport>({ start: effectiveRange.start, end: effectiveRange.end });
         if (selectedAgente) incidents = incidents.filter((inc) => inc.agente === selectedAgente);
+    if (areaFiltro !== "todas") incidents = incidents.filter((inc) => (inc.area ?? "TI") === areaFiltro);
   } catch (err) {
     logger.warn("Export incidents fetch failed", { error: (err as Error).message });
   }
@@ -155,21 +168,23 @@ async function handleExport(
 
   // ── Cálculos previos ──
   const tiemposGlobales: number[] = [];
-  const agMap = new Map<string, { p: number; ep: number; r: number; tiempos: number[] }>();
+  const agMap = new Map<string, { a: number; p: number; ep: number; r: number; tiempos: number[] }>();
   const pvMap = new Map<string, { count: number; tiempos: number[] }>();
-  const estadoMap = { pendiente: 0, en_proceso: 0, resuelto: 0 };
+  const estadoMap = { abierto: 0, pendiente: 0, en_proceso: 0, resuelto: 0 };
   const dayOfWeek = [0, 0, 0, 0, 0, 0, 0];
   const hourBand = { madrugada: 0, manana: 0, tarde: 0, noche: 0 };
   const timeBuckets = { lt1h: 0, h1_6: 0, h6_24: 0, d1_3: 0, gt3d: 0 };
 
   for (const inc of incidents) {
-    if (inc.estado === "pendiente") estadoMap.pendiente++;
+    if (inc.estado === "abierto") estadoMap.abierto++;
+    else if (inc.estado === "pendiente") estadoMap.pendiente++;
     else if (inc.estado === "en_proceso") estadoMap.en_proceso++;
     else if (inc.estado === "resuelto") estadoMap.resuelto++;
 
     const ag = inc.agente || "Sin asignar";
-    const e = agMap.get(ag) || { p: 0, ep: 0, r: 0, tiempos: [] };
-    if (inc.estado === "pendiente") e.p++;
+    const e = agMap.get(ag) || { a: 0, p: 0, ep: 0, r: 0, tiempos: [] };
+    if (inc.estado === "abierto") e.a++;
+    else if (inc.estado === "pendiente") e.p++;
     else if (inc.estado === "en_proceso") e.ep++;
     else if (inc.estado === "resuelto") e.r++;
 
@@ -251,10 +266,12 @@ async function handleExport(
     if (selectedAgente) rangeCell.font = { bold: true, size: 11, color: { argb: AZUL }, name: "Calibri" };
   rangeCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
 
+  // Fila 1: cuántos hay por estado. Fila 2: tasa y tiempos.
   const kpis = [
     { label: "INCIDENTES REPORTADOS", value: totalIncidents, desc: "Total registrados", color: AZUL },
-    { label: "PENDIENTES", value: estadoMap.pendiente, desc: "Esperando asignación", color: BLUE },
+    { label: "ABIERTOS", value: estadoMap.abierto, desc: "Sin responsable todavía", color: BLUE },
     { label: "EN PROCESO", value: estadoMap.en_proceso, desc: "Siendo atendidos", color: AMBER },
+    { label: "PENDIENTES", value: estadoMap.pendiente, desc: "En espera (marcados a mano)", color: "FF8B5CF6" },
     { label: "RESUELTOS", value: estadoMap.resuelto, desc: "Cerrados con éxito", color: GREEN },
     { label: "TASA DE RESOLUCIÓN", value: resolutionRate, desc: "Resueltos ÷ creados", color: BLUE, isPct: true },
     { label: "TIEMPO PROMEDIO", value: fmtTiempoKpi(tiempoPromGlobal), desc: "Tickets resueltos", color: BLUE },
@@ -262,23 +279,27 @@ async function handleExport(
     { label: "MÁS LENTO", value: fmtTiempoKpi(tiempoMax), desc: "Mayor tiempo", color: "FFDC2626" },
   ];
 
-  const kpiCols = [
-    [2, 3], [4, 5], [6, 7], [8, 9], [10, 11], [12, 13], [14, 15], [16, 17],
+  // 5 tarjetas arriba (filas 6-8: estados) y 4 abajo (filas 10-12: tasa y tiempos), cada una de 2 columnas
+  const kpiPos = [
+    [6, 2], [6, 4], [6, 6], [6, 8], [6, 10],
+    [10, 2], [10, 4], [10, 6], [10, 8],
   ];
 
   kpis.forEach((kpi, i) => {
-    const [c1, c2] = kpiCols[i];
+    const [fila, c1] = kpiPos[i];
+    const c2 = c1 + 1;
+    const fila1 = i < 5; // las tarjetas de estados (fondo lila)
 
-    wsDash.mergeCells(6, c1, 6, c2);
-    const h = wsDash.getCell(6, c1);
+    wsDash.mergeCells(fila, c1, fila, c2);
+    const h = wsDash.getCell(fila, c1);
     h.value = kpi.label;
     h.font = { bold: true, size: 9, color: { argb: "FFFFFFFF" }, name: "Calibri" };
     h.fill = { type: "pattern", pattern: "solid", fgColor: { argb: kpi.color } };
     h.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     Object.assign(h, cellBorder);
 
-    wsDash.mergeCells(7, c1, 7, c2);
-    const v = wsDash.getCell(7, c1);
+    wsDash.mergeCells(fila + 1, c1, fila + 1, c2);
+    const v = wsDash.getCell(fila + 1, c1);
     v.value = kpi.isPct ? kpi.value : kpi.value;
     v.numFmt = kpi.isPct ? "0.0%" : typeof kpi.value === "number" ? "#,##0" : "@";
     v.font = {
@@ -290,20 +311,20 @@ async function handleExport(
     v.fill = {
       type: "pattern",
       pattern: "solid",
-      fgColor: { argb: i < 4 ? LIGHT_AZUL : LIGHT_BLUE },
+      fgColor: { argb: fila1 ? LIGHT_AZUL : LIGHT_BLUE },
     };
     v.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     Object.assign(v, cellBorder);
-    wsDash.getRow(7).height = 40;
+    wsDash.getRow(fila + 1).height = 40;
 
-    wsDash.mergeCells(8, c1, 8, c2);
-    const d = wsDash.getCell(8, c1);
+    wsDash.mergeCells(fila + 2, c1, fila + 2, c2);
+    const d = wsDash.getCell(fila + 2, c1);
     d.value = kpi.desc;
     d.font = { size: 9, color: { argb: GRAY }, name: "Calibri" };
     d.fill = {
       type: "pattern",
       pattern: "solid",
-      fgColor: { argb: i < 4 ? LIGHT_AZUL : LIGHT_BLUE },
+      fgColor: { argb: fila1 ? LIGHT_AZUL : LIGHT_BLUE },
     };
     d.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     Object.assign(d, cellBorder);
@@ -361,10 +382,11 @@ async function handleExport(
 
   const indicadores = [
         { metrica: "Incidentes Reportados", formula: `=COUNTA(Detalle!D6:D${lastRow})`, desc: "Total de incidentes registrados" },
-    { metrica: "Pendientes", formula: `=COUNTIF(Detalle!D6:D${lastRow},"pendiente")`, desc: "A la espera de asignación" },
+    { metrica: "Abiertos", formula: `=COUNTIF(Detalle!D6:D${lastRow},"abierto")`, desc: "Sin responsable todavía" },
     { metrica: "En Proceso", formula: `=COUNTIF(Detalle!D6:D${lastRow},"en_proceso")`, desc: "Siendo atendidos actualmente" },
+    { metrica: "Pendientes", formula: `=COUNTIF(Detalle!D6:D${lastRow},"pendiente")`, desc: "En espera (marcados a mano)" },
     { metrica: "Resueltos", formula: `=COUNTIF(Detalle!D6:D${lastRow},"resuelto")`, desc: "Cerrados exitosamente" },
-    { metrica: "Tecnicos que atendieron", formula: `=COUNTIFS(H24:H27,"<>Sin asignar",L24:L27,">0")`, desc: "Técnicos con incidentes asignados" },
+    { metrica: "Técnicos que atendieron", formula: `=COUNTIFS(H25:H${24 + agMap.size},"<>Sin asignar",H25:H${24 + agMap.size},"<>Área de Desarrollo",M25:M${24 + agMap.size},">0")`, desc: "Técnicos con incidentes asignados" },
     { metrica: "Resueltos con solución", formula: `=COUNTIFS(Detalle!D6:D${lastRow},"resuelto",Detalle!G6:G${lastRow},"<>")`, desc: "Tickets cerrados con descripción de solución" },
     { metrica: "Tiempo promedio global", formula: `=IFERROR(INT(ROUND(AVERAGE(Detalle!J6:J${lastRow})*60,0)/60)&" h "&MOD(ROUND(AVERAGE(Detalle!J6:J${lastRow})*60,0),60)&" min","—")`, desc: "Promedio de todos los tickets resueltos" },
     { metrica: "Ticket más rápido", formula: `=IFERROR(INT(ROUND(MIN(Detalle!J6:J${lastRow})*60,0)/60)&" h "&MOD(ROUND(MIN(Detalle!J6:J${lastRow})*60,0),60)&" min","—")`, desc: "Menor tiempo de resolución" },
@@ -461,8 +483,9 @@ async function handleExport(
   });
 
   const estados = [
-    { name: "Pendiente", key: "pendiente", color: BLUE },
+    { name: "Abierto", key: "abierto", color: BLUE },
     { name: "En Proceso", key: "en_proceso", color: AMBER },
+    { name: "Pendiente", key: "pendiente", color: "FF8B5CF6" },
     { name: "Resuelto", key: "resuelto", color: GREEN },
   ];
   estados.forEach((e, i) => {
@@ -476,37 +499,37 @@ async function handleExport(
     wsRes.getCell(r, 9).alignment = { horizontal: "center" };
     Object.assign(wsRes.getCell(r, 9), cellBorder);
 
-    wsRes.getCell(r, 10).value = { formula: `=IFERROR(I${r}/$I$20,0)` };
+    wsRes.getCell(r, 10).value = { formula: `=IFERROR(I${r}/$I$21,0)` };
     wsRes.getCell(r, 10).numFmt = "0%";
     wsRes.getCell(r, 10).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
     wsRes.getCell(r, 10).alignment = { horizontal: "center" };
     Object.assign(wsRes.getCell(r, 10), cellBorder);
   });
 
-  wsRes.getCell(20, 8).value = "TOTAL";
-  wsRes.getCell(20, 8).font = { bold: true, size: 10, color: { argb: AZUL }, name: "Calibri" };
-  wsRes.getCell(20, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
-  Object.assign(wsRes.getCell(20, 8), cellBorder);
-  wsRes.getCell(20, 9).value = { formula: "=SUM(I17:I19)" };
-  wsRes.getCell(20, 9).font = { bold: true };
-  wsRes.getCell(20, 9).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
-  Object.assign(wsRes.getCell(20, 9), cellBorder);
-  wsRes.getCell(20, 10).value = { formula: "=SUM(J17:J19)" };
-  wsRes.getCell(20, 10).numFmt = "0%";
-  wsRes.getCell(20, 10).font = { bold: true };
-  wsRes.getCell(20, 10).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
-  Object.assign(wsRes.getCell(20, 10), cellBorder);
+  wsRes.getCell(21, 8).value = "TOTAL";
+  wsRes.getCell(21, 8).font = { bold: true, size: 10, color: { argb: AZUL }, name: "Calibri" };
+  wsRes.getCell(21, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+  Object.assign(wsRes.getCell(21, 8), cellBorder);
+  wsRes.getCell(21, 9).value = { formula: "=SUM(I17:I20)" };
+  wsRes.getCell(21, 9).font = { bold: true };
+  wsRes.getCell(21, 9).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+  Object.assign(wsRes.getCell(21, 9), cellBorder);
+  wsRes.getCell(21, 10).value = { formula: "=SUM(J17:J20)" };
+  wsRes.getCell(21, 10).numFmt = "0%";
+  wsRes.getCell(21, 10).font = { bold: true };
+  wsRes.getCell(21, 10).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+  Object.assign(wsRes.getCell(21, 10), cellBorder);
 
-  // RESUMEN POR Tecnico
-  wsRes.mergeCells("H22:N22");
-  const agH = wsRes.getCell("H22");
-  agH.value = "RESUMEN POR Tecnico";
+  // RESUMEN POR TÉCNICO (una fila más abajo: el cuadro de estados ahora tiene 4 filas)
+  wsRes.mergeCells("H23:O23");
+  const agH = wsRes.getCell("H23");
+  agH.value = "RESUMEN POR TÉCNICO";
   agH.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" }, name: "Calibri" };
   agH.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AZUL } };
   agH.alignment = { horizontal: "center" };
 
-  ["Técnico", "Pend.", "Proceso", "Res.", "Total", "T. Prom.", "T. Prom. (h)"].forEach((l, i) => {
-    const c = wsRes.getCell(23, 8 + i);
+  ["Técnico / Área", "Abiert.", "Proceso", "Pend.", "Res.", "Total", "T. Prom.", "T. Prom. (h)"].forEach((l, i) => {
+    const c = wsRes.getCell(24, 8 + i);
     c.value = l;
     Object.assign(c, headerStyle(LIGHT_AZUL));
     c.font = { bold: true, size: 10, color: { argb: AZUL }, name: "Calibri" };
@@ -514,10 +537,11 @@ async function handleExport(
 
   const agRows = Array.from(agMap.entries()).map(([ag, c]) => ({
     ag,
+    a: c.a,
     p: c.p,
     ep: c.ep,
     r: c.r,
-    total: c.p + c.ep + c.r,
+    total: c.a + c.p + c.ep + c.r,
   }));
 
   agRows.sort((a, b) => {
@@ -527,59 +551,49 @@ async function handleExport(
   });
 
   agRows.forEach((row, i) => {
-    const r = 24 + i;
+    const r = 25 + i;
     wsRes.getCell(r, 8).value = row.ag;
     wsRes.getCell(r, 8).font = { bold: true, size: 10, color: { argb: AZUL }, name: "Calibri" };
     wsRes.getCell(r, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: LIGHT_AZUL } };
     Object.assign(wsRes.getCell(r, 8), cellBorder);
 
-    wsRes.getCell(r, 9).value = {
-           formula: `=COUNTIFS(Detalle!E6:E${lastRow},$H${r},Detalle!D6:D${lastRow},"pendiente")`,
-    };
-    wsRes.getCell(r, 9).alignment = { horizontal: "center" };
-    Object.assign(wsRes.getCell(r, 9), cellBorder);
+    // Columnas I-L: Abiertos, En proceso, Pendientes y Resueltos de ese técnico (o área)
+    ["abierto", "en_proceso", "pendiente", "resuelto"].forEach((estado, k) => {
+      const cell = wsRes.getCell(r, 9 + k);
+      cell.value = { formula: `=COUNTIFS(Detalle!E6:E${lastRow},$H${r},Detalle!D6:D${lastRow},"${estado}")` };
+      cell.alignment = { horizontal: "center" };
+      Object.assign(cell, cellBorder);
+    });
 
-    wsRes.getCell(r, 10).value = {
-          formula: `=COUNTIFS(Detalle!E6:E${lastRow},$H${r},Detalle!D6:D${lastRow},"en_proceso")`,
-    };
-    wsRes.getCell(r, 10).alignment = { horizontal: "center" };
-    Object.assign(wsRes.getCell(r, 10), cellBorder);
-
-    wsRes.getCell(r, 11).value = {
-      formula: `=COUNTIFS(Detalle!E6:E${lastRow},$H${r},Detalle!D6:D${lastRow},"resuelto")`,
-    };
-    wsRes.getCell(r, 11).alignment = { horizontal: "center" };
-    Object.assign(wsRes.getCell(r, 11), cellBorder);
-
-    wsRes.getCell(r, 12).value = { formula: `=SUM(I${r}:K${r})` };
-    wsRes.getCell(r, 12).font = { bold: true };
-    wsRes.getCell(r, 12).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
-    wsRes.getCell(r, 12).alignment = { horizontal: "center" };
-    Object.assign(wsRes.getCell(r, 12), cellBorder);
-
-    wsRes.getCell(r, 13).value = {
-      formula: `=IF(N${r}="","—",IFERROR(INT(ROUND(N${r}*60,0)/60)&" h "&MOD(ROUND(N${r}*60,0),60)&" min","—"))`,
-    };
+    wsRes.getCell(r, 13).value = { formula: `=SUM(I${r}:L${r})` };
+    wsRes.getCell(r, 13).font = { bold: true };
+    wsRes.getCell(r, 13).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
     wsRes.getCell(r, 13).alignment = { horizontal: "center" };
     Object.assign(wsRes.getCell(r, 13), cellBorder);
 
     wsRes.getCell(r, 14).value = {
-            formula: `=IFERROR(AVERAGEIFS(Detalle!J6:J${lastRow},Detalle!E6:E${lastRow},$H${r}),"")`,
+      formula: `=IF(O${r}="","—",IFERROR(INT(ROUND(O${r}*60,0)/60)&" h "&MOD(ROUND(O${r}*60,0),60)&" min","—"))`,
     };
-    wsRes.getCell(r, 14).numFmt = "0.0";
-    wsRes.getCell(r, 14).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
     wsRes.getCell(r, 14).alignment = { horizontal: "center" };
     Object.assign(wsRes.getCell(r, 14), cellBorder);
+
+    wsRes.getCell(r, 15).value = {
+      formula: `=IFERROR(AVERAGEIFS(Detalle!J6:J${lastRow},Detalle!E6:E${lastRow},$H${r}),"")`,
+    };
+    wsRes.getCell(r, 15).numFmt = "0.0";
+    wsRes.getCell(r, 15).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+    wsRes.getCell(r, 15).alignment = { horizontal: "center" };
+    Object.assign(wsRes.getCell(r, 15), cellBorder);
   });
 
-  const totAgRow = 24 + agRows.length;
+  const totAgRow = 25 + agRows.length;
   wsRes.getCell(totAgRow, 8).value = "TOTAL";
   wsRes.getCell(totAgRow, 8).font = { bold: true, size: 10, color: { argb: AZUL }, name: "Calibri" };
   wsRes.getCell(totAgRow, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
   Object.assign(wsRes.getCell(totAgRow, 8), cellBorder);
-  ["I", "J", "K", "L"].forEach((col) => {
+  ["I", "J", "K", "L", "M"].forEach((col) => {
     const cell = wsRes.getCell(`${col}${totAgRow}`);
-    cell.value = { formula: `=SUM(${col}24:${col}${totAgRow - 1})` };
+    cell.value = { formula: `=SUM(${col}25:${col}${totAgRow - 1})` };
     cell.font = { bold: true };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
     cell.alignment = { horizontal: "center" };
@@ -712,16 +726,17 @@ async function handleExport(
   wsRes.getCell(totEvo + 1, 2).font = { size: 8, color: { argb: "FF9CA3AF" }, name: "Calibri" };
   wsRes.mergeCells(totEvo + 1, 2, totEvo + 1, 6);
 
-  // DISTRIBUCIÓN DE TIEMPOS
-  wsRes.mergeCells("H30:J30");
-  const distH = wsRes.getCell("H30");
+  // DISTRIBUCIÓN DE TIEMPOS (debajo del resumen por técnico, sin chocar con él aunque haya muchos técnicos)
+  const distRow = Math.max(30, totAgRow + 2);
+  wsRes.mergeCells(distRow, 8, distRow, 10);
+  const distH = wsRes.getCell(distRow, 8);
   distH.value = "DISTRIBUCIÓN DE TIEMPOS DE RESOLUCIÓN";
   distH.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" }, name: "Calibri" };
   distH.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BLUE } };
   distH.alignment = { horizontal: "center" };
 
   ["Rango", "Cant.", "%"].forEach((l, i) => {
-    const c = wsRes.getCell(31, 8 + i);
+    const c = wsRes.getCell(distRow + 1, 8 + i);
     c.value = l;
     Object.assign(c, headerStyle("FFCAEFFF"));
     c.font = { bold: true, size: 10, color: { argb: "FF0287D0" }, name: "Calibri" };
@@ -737,7 +752,7 @@ async function handleExport(
   const totalResolvedTime = Object.values(timeBuckets).reduce((a, b) => a + b, 0) || 1;
 
   buckets.forEach((b, i) => {
-    const r = 32 + i;
+    const r = distRow + 2 + i;
     wsRes.getCell(r, 8).value = b.label;
     wsRes.getCell(r, 8).font = { bold: true, size: 10, color: { argb: "FF0287D0" }, name: "Calibri" };
     wsRes.getCell(r, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: LIGHT_BLUE } };
@@ -790,16 +805,17 @@ async function handleExport(
     Object.assign(wsRes.getCell(r, 4), cellBorder);
   });
 
-  // FRANJA HORARIA
-  wsRes.mergeCells("H38:J38");
-  const franH = wsRes.getCell("H38");
+  // FRANJA HORARIA (debajo de la distribución de tiempos)
+  const franRow = distRow + 8;
+  wsRes.mergeCells(franRow, 8, franRow, 10);
+  const franH = wsRes.getCell(franRow, 8);
   franH.value = "INCIDENTES POR FRANJA HORARIA";
   franH.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" }, name: "Calibri" };
   franH.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BLUE } };
   franH.alignment = { horizontal: "center" };
 
   ["Franja", "Cant.", "%"].forEach((l, i) => {
-    const c = wsRes.getCell(39, 8 + i);
+    const c = wsRes.getCell(franRow + 1, 8 + i);
     c.value = l;
     Object.assign(c, headerStyle("FFCAEFFF"));
     c.font = { bold: true, size: 10, color: { argb: "FF0287D0" }, name: "Calibri" };
@@ -814,7 +830,7 @@ async function handleExport(
   const totalFran = Object.values(hourBand).reduce((a, b) => a + b, 0) || 1;
 
   franjas.forEach((f, i) => {
-    const r = 40 + i;
+    const r = franRow + 2 + i;
     wsRes.getCell(r, 8).value = f.label;
     wsRes.getCell(r, 8).font = { bold: true, size: 10, color: { argb: "FF0287D0" }, name: "Calibri" };
     wsRes.getCell(r, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: LIGHT_BLUE } };
@@ -839,24 +855,25 @@ async function handleExport(
     properties: { tabColor: { argb: BLUE } },
   });
 
-   const detWidths = [16, 22, 24, 14, 22, 40, 40, 20, 20, 12, 18];
+   const detWidths = [16, 22, 24, 14, 22, 40, 40, 20, 20, 12, 18, 14, 30];
   detWidths.forEach((w, i) => (wsDet.getColumn(i + 1).width = w));
 
-    wsDet.mergeCells("A3:K3");  
+    wsDet.mergeCells("A3:M3");  
   const detTitle = wsDet.getCell("A3");
   detTitle.value = "Detalle de Incidentes";
   detTitle.font = { size: 22, color: { argb: BLUE }, name: "Calibri Light" };
   detTitle.alignment = { horizontal: "left", vertical: "middle" };
 
-    wsDet.mergeCells("A4:K4");
+    wsDet.mergeCells("A4:M4");
   wsDet.getCell("A4").value =
-    "Tiempo de resolución:  verde < 30 min  ·  ámbar < 2 h  ·  rojo ≥ 2 h.   Las columnas en gris (J–K) se calculan solas con fórmulas.";
+    "Tiempo de resolución:  verde < 30 min  ·  ámbar < 2 h  ·  rojo ≥ 2 h.   Las columnas en gris (J–K) se calculan solas con fórmulas.   " +
+    "Use el filtro de la columna Área para ver solo TI o solo Desarrollo.";
   wsDet.getCell("A4").font = { size: 9, color: { argb: GRAY }, name: "Calibri" };
 
   const detHeaders = [
-    "Código del punto", "Nombre", "Punto de Venta", "Estado", "Técnico",
+    "Código del punto", "Nombre", "Punto de Venta", "Estado", "Técnico / Área",
     "Descripción", "Solución", "Creado", "Cierre",
-        "Tiempo (h)", "Tiempo de Resolución", 
+    "Tiempo (h)", "Tiempo de Resolución", "Área", "Resuelto por",
   ];
 
   detHeaders.forEach((h, i) => {
@@ -892,9 +909,11 @@ async function handleExport(
     };
     wsDet.getCell(r, 11).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F2F2" } };
 
-   
+    // Área (TI o Desarrollo) y quién lo resolvió ("Área de Desarrollo: [nombre]" si fue un desarrollador)
+    wsDet.getCell(r, 12).value = inc.area ?? "TI";
+    wsDet.getCell(r, 13).value = inc.resuelto_por || (inc.estado === "resuelto" ? "—" : "");
 
-        for (let c = 1; c <= 11; c++) {
+        for (let c = 1; c <= 13; c++) {
       const cell = wsDet.getCell(r, c);
       cell.font = { size: 10, color: { argb: "FF404040" }, name: "Calibri" };
       cell.alignment = {
@@ -903,13 +922,26 @@ async function handleExport(
         wrapText: c === 6 || c === 7,
       };
       Object.assign(cell, cellBorder);
-      if (isZebra && c <= 9) cell.fill = zebraFill;
+      if (isZebra && (c <= 9 || c >= 12)) cell.fill = zebraFill;
     }
 
+    // Área en color: azul TI, naranja Desarrollo
+    const areaCell = wsDet.getCell(r, 12);
+    areaCell.font = {
+      bold: true,
+      size: 10,
+      color: { argb: inc.area === "Desarrollo" ? "FFEA580C" : AZUL },
+      name: "Calibri",
+    };
+    areaCell.alignment = { horizontal: "center", vertical: "middle" };
+
     const estadoCell = wsDet.getCell(r, 4);
-    if (inc.estado === "pendiente") {
+    if (inc.estado === "abierto") {
       estadoCell.font = { bold: true, size: 10, color: { argb: "FF0287D0" }, name: "Calibri" };
       estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFCAEFFF" } };
+    } else if (inc.estado === "pendiente") {
+      estadoCell.font = { bold: true, size: 10, color: { argb: "FF7C3AED" }, name: "Calibri" };
+      estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEDE9FE" } };
     } else if (inc.estado === "en_proceso") {
       estadoCell.font = { bold: true, size: 10, color: { argb: "FF6D28D9" }, name: "Calibri" };
       estadoCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEDE4FD" } };
@@ -922,7 +954,7 @@ async function handleExport(
   if (incidents.length > 0) {
     wsDet.autoFilter = {
       from: { row: 5, column: 1 },
-            to: { row: 5 + incidents.length, column: 11 },
+            to: { row: 5 + incidents.length, column: 13 },
     };
   }
 
@@ -947,7 +979,8 @@ async function handleExportPDF(
   appliedRange: { start: string; end: string } | null,
   filter: FilterPreset,
   areaData: AreaDataPoint[],
-  selectedAgente?: string
+  selectedAgente?: string,
+  areaFiltro: AreaFiltro = "todas"
 ) {
   const { default: jsPDF } = await import("jspdf");
 
@@ -957,27 +990,39 @@ async function handleExportPDF(
   try {
     incidents = await obtenerTicketsExportacion<IncidentExport>({ start: effectiveRange.start, end: effectiveRange.end });
     if (selectedAgente) incidents = incidents.filter((inc) => inc.agente === selectedAgente);
+    if (areaFiltro !== "todas") incidents = incidents.filter((inc) => (inc.area ?? "TI") === areaFiltro);
   } catch (err) {
     logger.warn("PDF export fetch failed", { error: (err as Error).message });
   }
 
   // ── 2. Cálculos ──
   const total = incidents.length;
-  const estadoMap = { pendiente: 0, en_proceso: 0, resuelto: 0 };
-  const agMap = new Map<string, { p: number; ep: number; r: number; tiempos: number[] }>();
+  const estadoMap = { abierto: 0, pendiente: 0, en_proceso: 0, resuelto: 0 };
+  const agMap = new Map<string, { a: number; p: number; ep: number; r: number; tiempos: number[] }>();
   const pvMap = new Map<string, number>();
+  // Quién resolvió (técnico o "Área de Desarrollo: [nombre]") y cuántos por área
+  const resueltoPorMap = new Map<string, number>();
+  const porArea = { TI: 0, Desarrollo: 0 };
   const tiempos: number[] = [];
 
   for (const inc of incidents) {
-    if (inc.estado === "pendiente") estadoMap.pendiente++;
+    if (inc.estado === "abierto") estadoMap.abierto++;
+    else if (inc.estado === "pendiente") estadoMap.pendiente++;
     else if (inc.estado === "en_proceso") estadoMap.en_proceso++;
     else if (inc.estado === "resuelto") estadoMap.resuelto++;
 
     const ag = inc.agente || "Sin asignar";
-    const e = agMap.get(ag) || { p: 0, ep: 0, r: 0, tiempos: [] };
-    if (inc.estado === "pendiente") e.p++;
+    const e = agMap.get(ag) || { a: 0, p: 0, ep: 0, r: 0, tiempos: [] };
+    if (inc.estado === "abierto") e.a++;
+    else if (inc.estado === "pendiente") e.p++;
     else if (inc.estado === "en_proceso") e.ep++;
     else if (inc.estado === "resuelto") e.r++;
+
+    porArea[inc.area === "Desarrollo" ? "Desarrollo" : "TI"]++;
+    if (inc.estado === "resuelto") {
+      const quien = inc.resuelto_por || "Sin registro";
+      resueltoPorMap.set(quien, (resueltoPorMap.get(quien) ?? 0) + 1);
+    }
 
     if (inc.fecha_cierre) {
       const diff = (new Date(inc.fecha_cierre).getTime() - new Date(inc.created_at).getTime()) / 60000;
@@ -998,7 +1043,16 @@ async function handleExportPDF(
   const tiempoMax = tiempos.length ? Math.max(...tiempos) : 0;
     const hayResueltos = tiempos.length > 0;
   const fmtT = (min: number) => (hayResueltos ? fmtDuracion(Math.round(min)) : "Sin tickets resueltos");
-  const agentesReales = [...agMap.keys()].filter((a) => a !== "Sin asignar").length;
+  // Técnicos reales (sin contar "Sin asignar" ni el área) y desarrolladores que tomaron o resolvieron tickets
+  const agentesReales = [...agMap.keys()].filter((a) => a !== "Sin asignar" && a !== "Área de Desarrollo").length;
+  const desarrolladores = new Set(
+    incidents
+      .flatMap((i) => [
+        i.area === "Desarrollo" ? i.atendido_por_nombre : null,
+        i.resuelto_por?.startsWith("Área de Desarrollo: ") ? i.resuelto_por.slice("Área de Desarrollo: ".length) : null,
+      ])
+      .filter((n): n is string => !!n)
+  ).size;
   const resueltosConSolucion = incidents.filter((i) => i.estado === "resuelto" && i.solucion).length;
 
   const daysWithData = areaData.length;
@@ -1011,10 +1065,11 @@ async function handleExportPDF(
   const agRows = Array.from(agMap.entries())
     .map(([ag, c]) => ({
       ag,
+      a: c.a,
       p: c.p,
       ep: c.ep,
       r: c.r,
-      total: c.p + c.ep + c.r,
+      total: c.a + c.p + c.ep + c.r,
       prom: c.tiempos.length ? c.tiempos.reduce((a, b) => a + b, 0) / c.tiempos.length : null,
     }))
     .sort((a, b) => {
@@ -1172,7 +1227,30 @@ async function handleExportPDF(
 
   y = 38;
 
-    // Aviso cuando el informe está filtrado por un técnico
+    // Aviso cuando el informe está filtrado por área
+  if (areaFiltro !== "todas") {
+    doc.setFillColor(255, 237, 213);
+    doc.setDrawColor(234, 88, 12);
+    doc.setLineWidth(0.5);
+    doc.rect(margin, y, contentW, 13, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(194, 65, 12);
+    doc.text(`FILTRO APLICADO: ${AREA_LABEL[areaFiltro]}`, margin + 3, y + 5.5);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(60, 60, 60);
+    doc.text(
+      areaFiltro === "Desarrollo"
+        ? "Solo tickets que tiene o resolvió el Área de Desarrollo."
+        : "Solo tickets de soporte TI (no incluye los que tiene o resolvió Desarrollo).",
+      margin + 3,
+      y + 10.5
+    );
+    y += 19;
+  }
+
+  // Aviso cuando el informe está filtrado por un técnico
   if (selectedAgente) {
     doc.setFillColor(238, 237, 248);
     doc.setDrawColor(37, 32, 126);
@@ -1197,7 +1275,7 @@ async function handleExportPDF(
     return;
   }
   body(
-    `Durante el período analizado se registraron ${total} incidentes en la plataforma HUB, de los cuales ${estadoMap.resuelto} fueron resueltos (${pct(estadoMap.resuelto)}%), ${estadoMap.pendiente} permanecen pendientes (${pct(estadoMap.pendiente)}%) y ${estadoMap.en_proceso} se encuentran en proceso (${pct(estadoMap.en_proceso)}%). Se contó con la participación de ${agentesReales} ${agentesReales === 1 ? "técnico que atendió" : "técnicos que atendieron"} incidentes asignados.`
+    `Durante el período analizado se registraron ${total} incidentes en la plataforma HUB, de los cuales ${estadoMap.resuelto} fueron resueltos (${pct(estadoMap.resuelto)}%), ${estadoMap.en_proceso} están en proceso (${pct(estadoMap.en_proceso)}%), ${estadoMap.pendiente} están en espera como pendientes (${pct(estadoMap.pendiente)}%) y ${estadoMap.abierto} siguen abiertos, sin responsable todavía (${pct(estadoMap.abierto)}%). Se contó con la participación de ${agentesReales} ${agentesReales === 1 ? "técnico" : "técnicos"}${desarrolladores > 0 ? ` y ${desarrolladores} ${desarrolladores === 1 ? "desarrollador" : "desarrolladores"} del Área de Desarrollo` : ""}.`
   );
    body(
     `${hayResueltos
@@ -1209,10 +1287,13 @@ async function handleExportPDF(
   title("2. Métricas Generales del Período", RESERVA_TABLA);
   const metricsRows = [
     ["Incidentes reportados", String(total)],
-    ["Pendientes", `${estadoMap.pendiente} (${pct(estadoMap.pendiente)}%)`],
+    ["Abiertos (sin responsable)", `${estadoMap.abierto} (${pct(estadoMap.abierto)}%)`],
     ["En proceso", `${estadoMap.en_proceso} (${pct(estadoMap.en_proceso)}%)`],
+    ["Pendientes (en espera)", `${estadoMap.pendiente} (${pct(estadoMap.pendiente)}%)`],
     ["Resueltos", `${estadoMap.resuelto} (${pct(estadoMap.resuelto)}%)`],
        ["Técnicos que atendieron", String(agentesReales)],
+    ["Desarrolladores que atendieron", String(desarrolladores)],
+    ["Área TI / Área de Desarrollo", `${porArea.TI} / ${porArea.Desarrollo}`],
     ["Resueltos con solución documentada", `${resueltosConSolucion} (${estadoMap.resuelto ? Math.round((resueltosConSolucion / estadoMap.resuelto) * 100) : 0}% de los resueltos)`],
        ["Tiempo promedio global", fmtT(tiempoProm)],
     ["Ticket más rápido", fmtT(tiempoMin)],
@@ -1253,8 +1334,9 @@ async function handleExportPDF(
   // ── 4. Por Estado ──
   title("4. Distribución por Estado", RESERVA_TABLA);
   const estados: [string, number][] = [
-    ["Pendiente", estadoMap.pendiente],
+    ["Abierto", estadoMap.abierto],
     ["En Proceso", estadoMap.en_proceso],
+    ["Pendiente", estadoMap.pendiente],
     ["Resuelto", estadoMap.resuelto],
   ];
   tabla({
@@ -1269,13 +1351,14 @@ async function handleExportPDF(
 
   // ── 5. Por Agente ──
   title("5. Resumen por Técnico", RESERVA_TABLA);
-  const cols = [0.28, 0.12, 0.14, 0.14, 0.12, 0.2];
+  const cols = [0.28, 0.1, 0.11, 0.1, 0.1, 0.11, 0.2];
   tabla({
-    columnas: ["Técnico", "Pend.", "Proceso", "Res.", "Total", "T. Promedio"].map((titulo, i) => ({ titulo, ancho: cols[i] })),
+    columnas: ["Técnico / Área", "Abiert.", "Proceso", "Pend.", "Res.", "Total", "T. Promedio"].map((titulo, i) => ({ titulo, ancho: cols[i] })),
     filas: agRows.map((row) => [
       row.ag,
-      String(row.p),
+      String(row.a),
       String(row.ep),
+      String(row.p),
       String(row.r),
       String(row.total),
       row.prom !== null ? fmtDuracion(Math.round(row.prom)) : "—",
@@ -1300,8 +1383,29 @@ async function handleExportPDF(
   if (sinAsignar) {
     const esLaMayor = agRows.every((a) => a.total <= sinAsignar.total);
     body(
-      `${esLaMayor ? "Sin asignar concentra la mayor carga" : "Hay incidentes sin técnico asignado"} (${sinAsignar.total} incidentes, ${pct(sinAsignar.total)}%), incluyendo ${sinAsignar.p} pendientes y ${sinAsignar.ep} en proceso${sinAsignar.prom !== null ? `, con un tiempo promedio de ${fmtDuracion(Math.round(sinAsignar.prom))}` : ""}.`
+      `${esLaMayor ? "Sin asignar concentra la mayor carga" : "Hay incidentes sin técnico asignado"} (${sinAsignar.total} incidentes, ${pct(sinAsignar.total)}%), incluyendo ${sinAsignar.a} abiertos, ${sinAsignar.p} pendientes y ${sinAsignar.ep} en proceso${sinAsignar.prom !== null ? `, con un tiempo promedio de ${fmtDuracion(Math.round(sinAsignar.prom))}` : ""}.`
     );
+  }
+
+  // Quién resolvió los tickets (si lo cerró un desarrollador: "Área de Desarrollo: [nombre]")
+  const resueltoPorRows = Array.from(resueltoPorMap.entries()).sort((a, b) => b[1] - a[1]);
+  if (resueltoPorRows.length > 0) {
+    body("Tickets resueltos por persona:");
+    tabla({
+      columnas: [
+        { titulo: "Resuelto por", ancho: 0.6 },
+        { titulo: "Cantidad", ancho: 0.2 },
+        { titulo: "% de resueltos", ancho: 0.2 },
+      ],
+      filas: resueltoPorRows.map(([nombre, n]) => [
+        nombre,
+        String(n),
+        `${estadoMap.resuelto ? Math.round((n / estadoMap.resuelto) * 100) : 0}%`,
+      ]),
+      fontSize: 8,
+      padding: 1.5,
+      espacioDespues: 6,
+    });
   }
 
   // ── 6. Evolución Diaria ──
@@ -1361,10 +1465,10 @@ async function handleExportPDF(
       `• Alta concentración en "${pvSorted[0][0]}" (${pct(pvSorted[0][1])}%): se recomienda revisar las causas de los reportes en ese punto.`
     );
   }
-    const abiertos = estadoMap.pendiente + estadoMap.en_proceso;
-  if (abiertos > 0) {
+    const sinCerrar = estadoMap.abierto + estadoMap.pendiente + estadoMap.en_proceso;
+  if (sinCerrar > 0) {
     body(
-      `• Tasa de resolución del ${pct(estadoMap.resuelto)}%: quedan ${abiertos} sin cerrar (${estadoMap.pendiente} pendientes y ${estadoMap.en_proceso} en proceso). Se sugiere priorizar su asignación y seguimiento.`
+      `• Tasa de resolución del ${pct(estadoMap.resuelto)}%: quedan ${sinCerrar} sin cerrar (${estadoMap.abierto} abiertos sin responsable, ${estadoMap.en_proceso} en proceso y ${estadoMap.pendiente} pendientes). Se sugiere asignar primero los abiertos y hacer seguimiento a los demás.`
     );
   }
   if (sinAsignar && sinAsignar.total > total * 0.3) {
@@ -1419,6 +1523,8 @@ export default memo(function AnalyticsFilters(props: AnalyticsFiltersProps) {
   } = props;
 
   const [exportingPdf, setExportingPdf] = useState(false);
+  // Área para el Excel y el PDF (la pantalla no cambia)
+  const [areaFiltro, setAreaFiltro] = useState<AreaFiltro>("todas");
 
   const presets: { key: FilterPreset; label: string }[] = [
     { key: "today", label: "Hoy" },
@@ -1431,7 +1537,7 @@ export default memo(function AnalyticsFilters(props: AnalyticsFiltersProps) {
   const onExportPdf = async () => {
     setExportingPdf(true);
     try {
-      await handleExportPDF(appliedRange, filter, areaData, selectedAgente);
+      await handleExportPDF(appliedRange, filter, areaData, selectedAgente, areaFiltro);
     } catch (err) {
       console.error("Error generando PDF", err);
       alert("No se pudo generar el PDF. Revisa la consola.");
@@ -1459,8 +1565,20 @@ export default memo(function AnalyticsFilters(props: AnalyticsFiltersProps) {
           ))}
         </div>
 
+        <select
+          value={areaFiltro}
+          onChange={(e) => setAreaFiltro(e.target.value as AreaFiltro)}
+          title="Área que se incluye en el Excel y el PDF"
+          aria-label="Área para el Excel y el PDF"
+          className="h-11 px-3 rounded-[10px] border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[13px] font-semibold font-inter text-gray-700 dark:text-gray-200 cursor-pointer"
+        >
+          <option value="todas">Excel/PDF: Todas las áreas</option>
+          <option value="TI">Excel/PDF: Área TI</option>
+          <option value="Desarrollo">Excel/PDF: Área de Desarrollo</option>
+        </select>
+
         <button
-          onClick={() => handleExport(metrics, areaData, donutData, appliedRange, filter, selectedAgente)}
+          onClick={() => handleExport(metrics, areaData, donutData, appliedRange, filter, selectedAgente, areaFiltro)}
           className="flex items-center gap-2 h-11 px-[18px] bg-[#25207E] border-none rounded-[10px] cursor-pointer font-inter text-[13px] font-semibold text-white shadow-[0_4px_12px_rgba(37,32,126,0.2)]"
         >
           <Download size={16} strokeWidth={2.5} />
@@ -1495,4 +1613,4 @@ export default memo(function AnalyticsFilters(props: AnalyticsFiltersProps) {
       )}
     </div>
   );
-});
+});

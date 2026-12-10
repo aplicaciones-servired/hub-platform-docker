@@ -8,6 +8,7 @@ export interface PaginatedResponse<T> {
 
 export interface KpiResponse {
   totalIncidentes: number;
+  abiertos: number;
   pendientes: number;
   enProceso: number;
   resueltos: number;

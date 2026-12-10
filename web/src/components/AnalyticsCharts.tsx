@@ -31,6 +31,7 @@ export interface DonutDataPoint {
 
 export interface StatusBarDataPoint {
   name: string;
+  abiertos: number;
   pendientes: number;
   enProceso: number;
   resueltos: number;
@@ -275,8 +276,9 @@ export const StatusBarChart = memo(function StatusBarChart({ data }: StatusBarCh
             color: tooltipColor,
           }}
         />
-        <Bar dataKey="pendientes" name="Pendientes" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={60} />
+        <Bar dataKey="abiertos" name="Abiertos" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={60} />
         <Bar dataKey="enProceso" name="En Proceso" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={60} />
+        <Bar dataKey="pendientes" name="Pendientes" fill="#8B5CF6" radius={[4, 4, 0, 0]} maxBarSize={60} />
         <Bar dataKey="resueltos" name="Resueltos" fill="#22C55E" radius={[4, 4, 0, 0]} maxBarSize={60} />
       </BarChart>
     </ResponsiveContainer>
@@ -403,4 +405,4 @@ export const TecnicoPieChart = memo(function TecnicoPieChart({ data }: TecnicoPi
       </div>
     </div>
   );
-});
+});

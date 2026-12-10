@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ClipboardList, CheckCircle, Clock, Activity, User } from "lucide-react";
+import { ClipboardList, CheckCircle, Clock, Activity, User, Inbox } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   TrafficChart,
@@ -81,8 +81,9 @@ export default function AnalyticsPage() {
         const kpis = kpiResult.value;
         setMetrics([
           { icon: ClipboardList, title: "Incidentes Reportados", value: kpis.totalIncidentes.toLocaleString(), desc: "Total de incidentes registrados" },
-          { icon: Clock, title: "Pendientes", value: kpis.pendientes.toLocaleString(), desc: "A la espera de asignación" },
+          { icon: Inbox, title: "Abiertos", value: (kpis.abiertos ?? 0).toLocaleString(), desc: "Sin responsable todavía" },
           { icon: Activity, title: "En Proceso", value: kpis.enProceso.toLocaleString(), desc: "Siendo atendidos actualmente" },
+          { icon: Clock, title: "Pendientes", value: kpis.pendientes.toLocaleString(), desc: "En espera (marcados a mano)" },
           { icon: CheckCircle, title: "Resueltos", value: kpis.resueltos.toLocaleString(), desc: "Cerrados exitosamente" },
         ]);
       } else {
@@ -105,6 +106,7 @@ export default function AnalyticsPage() {
         if (stats.statusCounts) {
           setStatusData([{
             name: agente || "General",
+            abiertos: stats.statusCounts.abiertos ?? 0,
             pendientes: stats.statusCounts.pendientes,
             enProceso: stats.statusCounts.enProceso,
             resueltos: stats.statusCounts.resueltos,
@@ -377,17 +379,21 @@ export default function AnalyticsPage() {
             Incidentes por Estado
           </h3>
           <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400 font-inter">
-            {selectedAgente ? `Técnico: ${selectedAgente}` : "Todos los técnicos"} — Pendientes, en proceso y resueltos
+            {selectedAgente ? `Técnico: ${selectedAgente}` : "Todos los técnicos"} — Abiertos, en proceso, pendientes y resueltos
           </p>
         </div>
         <div className="flex items-center gap-6 mb-4">
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-sm bg-[#3B82F6]" />
-            <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">Pendientes</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">Abiertos</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-sm bg-[#F59E0B]" />
             <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">En Proceso</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-sm bg-[#8B5CF6]" />
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">Pendientes</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-sm bg-[#22C55E]" />
@@ -398,4 +404,4 @@ export default function AnalyticsPage() {
       </div>
     </div>
   );
-}
+}

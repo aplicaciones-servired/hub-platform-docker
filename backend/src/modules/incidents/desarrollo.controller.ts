@@ -6,6 +6,7 @@ import { logger } from "../../lib/logger";
 import { isAdminRole } from "../../middlewares/admin";
 import { sendExpoPush } from "./incidents.controller";
 import { TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
+import { avisarAlPunto, codigoCorto } from "./avisos";
 
 // Área de Desarrollo (fase 2C).
 // El ticket se envía al ÁREA, nunca a un desarrollador por nombre.
@@ -113,6 +114,14 @@ export async function enviarADesarrollo(req: Request, res: Response): Promise<vo
           interno: false,
         },
       ]);
+    });
+
+    // Aviso en Inicio (sin notificación al celular)
+    await avisarAlPunto({
+      userId: ticket.user_id,
+      ticketId: id,
+      tipo: "escalado",
+      texto: `Tu ticket #TK-${codigoCorto(id)} pasó al Área de Desarrollo. Seguimos atendiendo tu caso.`,
     });
 
     res.json({ message: "Ticket enviado al Área de Desarrollo" });
@@ -260,7 +269,7 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
         user_id: actualizado.user_id,
         content: `Tu reporte #TK-${shortId} fue resuelto.\n\n**Solución:** ${solucion}`,
         is_bot: true,
-        metadata: { ticketId: actualizado.id },
+        metadata: { ticketId: actualizado.id, tipo: "resuelto" },
       });
       const tokens = await db
         .select({ token: pushTokens.token })

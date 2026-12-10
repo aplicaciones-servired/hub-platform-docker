@@ -24,6 +24,7 @@ import TextAreaField from "../components/TextAreaField";
 import CategoriaSelector from "../components/CategoriaSelector";
 import FotosSelector from "../components/FotosSelector";
 import { api } from "../services/api";
+import { subirFotos } from "../services/subirFotos";
 import { logger } from "../services/logger";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -146,52 +147,8 @@ export default function ReportScreen() {
     setSubmitError("");
 
     try {
-      const uploadedImageNames: string[] = [];
-
-      // 1. SUBIR LAS FOTOS A MINIO
-      if (fotos.length > 0) {
-        
-        for (const fotoUri of fotos) {
-          const formData = new FormData();
-                   // Si la foto viene como texto (data:image/...), se le inventa un nombre con su tipo
-          const tipoData = fotoUri.match(/^data:image\/(png|jpe?g|webp)/)?.[1];
-          const filename = tipoData
-            ? `foto-${Date.now()}.${tipoData === "jpeg" ? "jpg" : tipoData}`
-            : fotoUri.split("/").pop() || `foto-${Date.now()}.jpg`;
-
-          if (fotoUri.startsWith("data:image/")) {
-            // Foto pegada o elegida en el navegador: se convierte a archivo sin usar fetch
-            const [metadata, base64] = fotoUri.split(",", 2);
-            const mimeType = metadata.match(/^data:(.*?);base64$/)?.[1];
-            if (!base64 || !mimeType) {
-              throw new Error("No se pudo procesar la imagen pegada");
-            }
-            const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-            formData.append("file", new Blob([bytes], { type: mimeType }), filename);
-          } else if (Platform.OS === "web") {
-            // En el navegador, las fotos que no son data: llegan como blob:, que sí está permitido
-            const blob = await fetch(fotoUri).then(r => r.blob());
-            formData.append('file', blob, filename);
-          } else {
-            // En el celular, la foto es una URI file://...
-            formData.append('file', {
-              uri: fotoUri,
-              name: filename,
-              type: 'image/jpeg',
-            } as any);
-          }
-          const uploadRes = await api.upload<{ url?: string; filename?: string; name?: string }>(
-            "/upload/incidente", 
-            formData
-          );
-          
-
-          const savedName = (uploadRes as any).key || uploadRes.filename || uploadRes.url || uploadRes.name;
-          if (savedName) {
-            uploadedImageNames.push(savedName);
-          }
-        }
-      }
+      // 1. SUBIR LAS FOTOS A MINIO (la misma función que usa el chat del ticket)
+      const uploadedImageNames = await subirFotos(fotos);
 
       // 2. CREAR EL REPORTE CON LOS NOMBRES DE LAS FOTOS
       const incident = await api.post<{ id: string }>("/incidents", {

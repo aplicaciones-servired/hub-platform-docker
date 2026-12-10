@@ -7,10 +7,11 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { Clock, User, Phone, MapPin, AlertCircle, Shield, XCircle } from "lucide-react-native";
+import { Clock, User, Phone, MapPin, AlertCircle, Shield, XCircle, CheckCircle2 } from "lucide-react-native";
 import { api } from "../../src/services/api";
 import AppHeader from "../../src/components/AppHeader";
 import IncidentPhoto from "../../src/components/IncidentPhoto";
+import ChatTicket from "../../src/components/ChatTicket";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../../src/constants/colors";
 import { getCategoriaLabel } from "../../src/constants/categorias";
 import { formatTicketId, formatDate } from "../../src/lib/format";
@@ -27,6 +28,10 @@ interface IncidentDetail {
   reportante_cedula?: string | null;
   estado: "abierto" | "pendiente" | "en_proceso" | "resuelto";
   agente: string | null;
+  en_area_desarrollo?: boolean;
+  solucion?: string | null;
+  fecha_cierre?: string | null;
+  cerrado_por_nombre?: string | null; // Quién lo resolvió (Desarrollo sale como "Área de Desarrollo")
   created_at: string;
   updated_at: string;
   imagenes?: string[] | null; 
@@ -62,12 +67,8 @@ export default function IncidentDetailScreen() {
     }
   };
 
-  useEffect(() => {
-    if (!id) {
-      setError("No se recibió el identificador del ticket");
-      setLoading(false);
-      return;
-    }
+  const cargarDetalle = React.useCallback(() => {
+    if (!id) return;
     api
       .get<IncidentDetail>(`/incidents/${id}`)
       .then(setIncident)
@@ -76,6 +77,15 @@ export default function IncidentDetailScreen() {
       })
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    if (!id) {
+      setError("No se recibió el identificador del ticket");
+      setLoading(false);
+      return;
+    }
+    cargarDetalle();
+  }, [id, cargarDetalle]);
 
   if (loading) {
     return (
@@ -146,7 +156,21 @@ export default function IncidentDetailScreen() {
           </Text>
         </View>
 
-  
+        {/* SOLUCIÓN: cuando el ticket está resuelto */}
+        {incident.estado === "resuelto" && incident.solucion ? (
+          <View className="bg-green-50 rounded-2xl border border-green-200 p-5">
+            <View className="flex-row items-center gap-2 mb-2">
+              <CheckCircle2 size={18} color="#15803D" strokeWidth={2.5} />
+              <Text className="text-base font-bold text-[#15803D] font-inter">Solución</Text>
+            </View>
+            <Text className="text-sm text-[#1F2937] font-inter leading-relaxed">{incident.solucion}</Text>
+            <Text className="text-xs text-[#6B7280] font-inter mt-2">
+              {incident.cerrado_por_nombre ? `Resuelto por ${incident.cerrado_por_nombre}` : "Resuelto"}
+              {incident.fecha_cierre ? ` · ${formatDate(incident.fecha_cierre)}` : ""}
+            </Text>
+          </View>
+        ) : null}
+
            {/* Info Grid */}
         <View className="bg-white rounded-2xl border border-gray-200 p-5 gap-4">
           {/* Nuevos campos del Solicitante */}
@@ -162,7 +186,11 @@ export default function IncidentDetailScreen() {
           <InfoRow icon={MapPin} label="Punto de Venta" value={incident.punto_venta} />
           <InfoRow icon={AlertCircle} label="Tipo de problema" value={getCategoriaLabel(incident.categoria ?? undefined)} />
           <InfoRow icon={Clock} label="Estado" value={status} />
-          <InfoRow icon={Shield} label="Técnico asignado" value={incident.agente || "Sin asignar"} />
+          <InfoRow
+            icon={Shield}
+            label={incident.en_area_desarrollo ? "Atendido por" : "Técnico asignado"}
+            value={incident.en_area_desarrollo ? "Área de Desarrollo" : incident.agente || "Sin asignar"}
+          />
         </View>
 
             {/* FOTOS ADJUNTAS */}
@@ -185,47 +213,8 @@ export default function IncidentDetailScreen() {
           </View>
         )}
         {/* FIN FOTOS ADJUNTAS */}
-          {/* HISTORIAL DE SEGUIMIENTO */}
-        {incident.comments.length > 0 && (
-          <View className="bg-white rounded-2xl border border-gray-200 p-5">
-            <Text className="text-base font-bold text-[#1F2937] font-inter mb-4">
-              Historial de Seguimiento
-            </Text>
-            {incident.comments.map((comment, index) => (
-              <View key={comment.id} className="flex-row">
-                {/* Línea de tiempo (ícono y línea vertical) */}
-                <View className="items-center mr-3">
-                  <View className="w-8 h-8 rounded-full bg-[#EEEDF8] items-center justify-center">
-                    <User size={14} color="#25207E" strokeWidth={2} />
-                  </View>
-                  {index !== incident.comments.length - 1 && (
-                    <View className="w-0.5 flex-1 bg-gray-200 my-1" style={{ minHeight: 20 }} />
-                  )}
-                </View>
-                
-                {/* Tarjeta del comentario */}
-                <View className="flex-1 bg-gray-50 rounded-lg p-3 border border-gray-100 mb-4">
-                <View className="flex-row justify-between items-start mb-1">
-  <View className="flex-row items-center gap-2">
-    <Text className="text-[13px] font-bold text-[#374151] font-inter">
-      {comment.autor}
-    </Text>
-    {comment.edited_at && (
-      <Text className="text-[9px] text-gray-400 italic font-inter">(editado)</Text>
-    )}
-  </View>
-  <Text className="text-[10px] text-[#9CA3AF] font-inter">
-    {formatDate(comment.fecha)}
-  </Text>
-</View>
-                  <Text className="text-sm text-[#4B5563] font-inter leading-relaxed">
-                    {comment.texto}
-                  </Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
+        {/* SEGUIMIENTO: chat con el equipo (el punto responde cuando le piden un dato) */}
+        <ChatTicket ticketId={incident.id} onEnviado={cargarDetalle} />
 
         {/* Timestamps */}
         <View className="bg-white rounded-2xl border border-gray-200 p-5">

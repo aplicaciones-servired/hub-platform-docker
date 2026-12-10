@@ -3,6 +3,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "../../db";
 import { incidents, incidentComments, incidentAsignaciones, users } from "../../db/schema";
 import { logger } from "../../lib/logger";
+import { avisarMensajeDelEquipo } from "./avisos";
 
 // Chat de seguimiento de un ticket (fase 2B).
 // Los mensajes se guardan en incident_comments; los seguimientos viejos ya son mensajes.
@@ -329,6 +330,11 @@ export async function enviarMensaje(req: Request, res: Response): Promise<void> 
     // El primer mensaje del equipo en un ticket Abierto lo pasa a En proceso (Pendiente lo cambia una persona)
     if (equipo && !esInterno && ticket.estado === "abierto") cambios.estado = "en_proceso";
     await db.update(incidents).set(cambios).where(eq(incidents.id, id));
+
+    // Aviso al punto en Inicio cuando el equipo le escribe (con notificación si le piden respuesta)
+    if (equipo && !esInterno) {
+      await avisarMensajeDelEquipo(ticket.user_id, id, texto, mensaje.requiere_respuesta);
+    }
 
     res.status(201).json(mensaje);
   } catch (error) {

@@ -549,7 +549,7 @@ export async function updateIncident(
           user_id: updated.user_id,
           content: botMessage,
           is_bot: true,
-          metadata: { ticketId: updated.id },
+          metadata: { ticketId: updated.id, tipo: "resuelto" },
         });
 
         const userTokens = await db
@@ -730,10 +730,27 @@ export async function exportIncidents(
       commentsByIncident.set(comment.incident_id, list);
     }
 
-    const result = allIncidents.map((inc) => ({
-      ...inc,
-      comments: commentsByIncident.get(inc.id) || [],
-    }));
+    // Nombres y roles de quien lo resolvió y del desarrollador que lo tomó (para Analítica: área y "Resuelto por")
+    const idsPersonas = [
+      ...new Set(allIncidents.flatMap((inc) => [inc.cerrado_por, inc.atendido_por_id]).filter((v): v is string => !!v)),
+    ];
+    const personas = idsPersonas.length > 0
+      ? await db.select({ id: users.id, nombre: users.nombre, rol: users.rol }).from(users).where(inArray(users.id, idsPersonas))
+      : [];
+    const personaPorId = new Map(personas.map((p) => [p.id, p]));
+
+    const result = allIncidents.map((inc) => {
+      const cerrador = inc.cerrado_por ? personaPorId.get(inc.cerrado_por) : undefined;
+      const resueltoPorDesarrollo = inc.estado === "resuelto" && cerrador?.rol === "desarrollador";
+      return {
+        ...inc,
+        // Área: Desarrollo si el área lo tiene ahora o lo resolvió; si no, TI (los devueltos cuentan como TI)
+        area: inc.en_area_desarrollo || resueltoPorDesarrollo ? "Desarrollo" : "TI",
+        resuelto_por: cerrador ? (cerrador.rol === "desarrollador" ? `Área de Desarrollo: ${cerrador.nombre}` : cerrador.nombre) : null,
+        atendido_por_nombre: inc.atendido_por_id ? personaPorId.get(inc.atendido_por_id)?.nombre ?? null : null,
+        comments: commentsByIncident.get(inc.id) || [],
+      };
+    });
 
     res.json({
       items: result,

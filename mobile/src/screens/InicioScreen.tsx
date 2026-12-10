@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ticket, ArrowRight, CircleCheck } from "lucide-react-native";
+import { Ticket, ArrowRight, CircleCheck, Info, MessageCircleQuestion, Code2 } from "lucide-react-native";
 import AppHeader from "../components/AppHeader";
 import ExpandableMenu from "../components/ExpandableMenu";
 import FaqModal from "../components/FaqModal";
@@ -31,11 +31,27 @@ interface UltimoReporte {
 }
 
 // Aviso del sistema: por ejemplo "Tu ticket #TK-... ha sido marcado como Resuelto"
+type TipoAviso = "informativo" | "pide_respuesta" | "resuelto" | "escalado";
 interface Aviso {
   id: string;
   texto: string;
   fecha: string;
   ticketId: string;
+  tipo: TipoAviso;
+}
+
+// Cómo se ve cada tipo de aviso: ícono, color y etiqueta
+const ESTILO_AVISO: Record<TipoAviso, { Icono: typeof Info; color: string; etiqueta: string }> = {
+  pide_respuesta: { Icono: MessageCircleQuestion, color: "#D97706", etiqueta: "Te piden respuesta" },
+  informativo: { Icono: Info, color: "#3B82F6", etiqueta: "Mensaje nuevo" },
+  escalado: { Icono: Code2, color: "#8B5CF6", etiqueta: "Pasó a Desarrollo" },
+  resuelto: { Icono: CircleCheck, color: "#22C55E", etiqueta: "Resuelto" },
+};
+
+// Los avisos viejos no traen tipo: se adivina por el texto (antes solo existían los de "resuelto")
+function tipoDeAviso(tipo: unknown, texto: string): TipoAviso {
+  if (tipo === "informativo" || tipo === "pide_respuesta" || tipo === "resuelto" || tipo === "escalado") return tipo;
+  return /escalado|Área de Desarrollo/i.test(texto) ? "escalado" : "resuelto";
 }
 
 // Estilo de las tarjetas blancas de esta pantalla
@@ -91,7 +107,7 @@ export default function InicioScreen() {
           content: string;
           is_bot: boolean;
           created_at: string;
-          metadata?: { ticketId?: string } | null;
+          metadata?: { ticketId?: string; tipo?: string } | null;
         }[];
       }>("/chat/history?limit=30")
       .then((data) => {
@@ -105,9 +121,10 @@ export default function InicioScreen() {
               .trim(), // quita los espacios y saltos de línea que sobran al final
             fecha: msg.created_at,
             ticketId: msg.metadata!.ticketId!,
+            tipo: tipoDeAviso(msg.metadata?.tipo, msg.content),
           }))
           .reverse() // el más reciente primero
-          .slice(0, 3); // solo los 3 últimos
+          .slice(0, 5); // solo los 5 últimos
         setAvisos(lista);
       })
       .catch((err) => {
@@ -213,12 +230,14 @@ export default function InicioScreen() {
               </TouchableOpacity>
             ) : null}
 
-            {/* SECCIÓN 3: avisos del sistema (reportes resueltos, etc.) */}
+            {/* SECCIÓN 3: avisos (te piden respuesta, mensaje nuevo, pasó a Desarrollo, resuelto) */}
             {avisos.length > 0 ? (
               <View style={tarjeta}>
                 <Text style={[tituloSeccion, { marginBottom: 10 }]}>Avisos</Text>
 
-                {avisos.map((aviso, index) => (
+                {avisos.map((aviso, index) => {
+                  const { Icono, color, etiqueta } = ESTILO_AVISO[aviso.tipo];
+                  return (
                   <TouchableOpacity
                     key={aviso.id}
                     activeOpacity={0.7}
@@ -231,8 +250,11 @@ export default function InicioScreen() {
                       borderTopColor: "#F3F4F6",
                     }}
                   >
-                    <CircleCheck size={20} color="#22C55E" strokeWidth={2} />
+                    <Icono size={20} color={color} strokeWidth={2} />
                     <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 12, color, fontFamily: "Inter_700Bold", fontWeight: "700", marginBottom: 2 }}>
+                        {etiqueta}
+                      </Text>
                       <Text style={{ fontSize: 14, color: "#1F2937", fontFamily: "Inter_400Regular", lineHeight: 20 }}>
                         {aviso.texto}
                       </Text>
@@ -241,7 +263,8 @@ export default function InicioScreen() {
                       </Text>
                     </View>
                   </TouchableOpacity>
-                ))}
+                  );
+                })}
               </View>
             ) : null}
           </>
@@ -277,4 +300,4 @@ export default function InicioScreen() {
       />
     </View>
   );
-}
+}
