@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { History, AlertCircle } from "lucide-react-native";
 import { api } from "../src/services/api";
+import { useActualizacionAutomatica, siCambio } from "../src/hooks/useActualizacionAutomatica";
 import BottomTab from "../src/components/BottomTab";
 import AppHeader from "../src/components/AppHeader";
 import { ESTADO_LABELS, ESTADO_COLORS, COLORS } from "../src/constants/colors";
@@ -79,6 +80,20 @@ export default function HistorialScreen() {
   useEffect(() => {
     fetchIncidents(1);
   }, [fetchIncidents]);
+
+  // Se actualiza sola cada 15 s (solo la primera página, para no perder lo que ya cargó más abajo)
+  const actualizarEnSilencio = useCallback(() => {
+    api
+      .get<IncidentsResponse>(`/incidents?page=1&limit=${LIMIT}`)
+      .then((data) => {
+        setIncidents(siCambio(data.items));
+        setTotal(data.total);
+        setTotalPages(data.totalPages);
+        setHasMore(data.page < data.totalPages);
+      })
+      .catch(() => {}); // si falla en segundo plano no se muestra error: ya hay datos en pantalla
+  }, []);
+  useActualizacionAutomatica(actualizarEnSilencio, { pausado: page > 1 || refreshing || loadingMore });
 
   const handleRefresh = useCallback(() => {
     fetchIncidents(1, true);

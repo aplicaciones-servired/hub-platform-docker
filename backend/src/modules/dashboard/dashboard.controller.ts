@@ -69,10 +69,11 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
       .from(incidents)
       .where(whereClause);
 
+    // Usuarios activos de verdad (los desactivados no cuentan)
     const [usuarioCount] = await db
       .select({ total: sql<number>`count(*)`.mapWith(Number) })
       .from(users)
-      .where(isNull(users.deleted_at));
+      .where(and(isNull(users.deleted_at), eq(users.estado, "activo")));
 
     res.json({
       totalIncidentes: result.totalIncidentes,

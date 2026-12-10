@@ -67,14 +67,29 @@ export async function unregisterForPushNotifications(): Promise<void> {
   }
 }
 
+// Pantallas que quieren enterarse cuando llega una notificación (para actualizar sus datos)
+const escuchasNotificacion = new Set<() => void>();
+
+/** Avisa cada vez que llega una notificación con la app abierta. Devuelve la función para dejar de escuchar. */
+export function alLlegarNotificacion(escucha: () => void): () => void {
+  escuchasNotificacion.add(escucha);
+  return () => {
+    escuchasNotificacion.delete(escucha);
+  };
+}
+
+/**
+ * handleNotification se llama solo cuando el usuario TOCA la notificación (para abrir el ticket).
+ * Si llega con la app abierta, NO se cambia de pantalla (podría estar escribiendo un reporte):
+ * solo se avisa a las pantallas abiertas para que actualicen sus datos.
+ */
 export function setupNotificationListeners(handleNotification: (data: Record<string, unknown>) => void) {
   if (Platform.OS === "web") {
     return () => {};
   }
 
-  const foregroundSub = Notifications.addNotificationReceivedListener((notification) => {
-    const data = notification.request.content.data || {};
-    handleNotification(data as Record<string, unknown>);
+  const foregroundSub = Notifications.addNotificationReceivedListener(() => {
+    escuchasNotificacion.forEach((escucha) => escucha());
   });
 
   const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {

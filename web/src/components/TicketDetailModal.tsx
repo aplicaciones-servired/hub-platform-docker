@@ -1,6 +1,9 @@
 "use client";
 
-import { X, Clock, User, Phone, MapPin, ArrowLeft } from "lucide-react";
+import { X, Clock, User, Phone, MapPin, ArrowLeft, FileSpreadsheet } from "lucide-react";
+import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { exportarSeguimiento } from "@/lib/exportarSeguimiento";
 import type { Incident } from "@hub/shared/types/incident";
 import { STATUS_BADGES } from "@/lib/styles";
 import { formatDate, ESTADO_LABELS, formatTicketId } from "@/lib/utils";
@@ -16,6 +19,24 @@ interface TicketDetailModalProps {
 // Detalle del ticket (izquierda) y chat de seguimiento (derecha).
 // El historial de seguimiento ahora vive dentro del chat.
 export default function TicketDetailModal({ incident, onClose, onBack }: TicketDetailModalProps) {
+  const { user } = useAuth();
+  const [exportando, setExportando] = useState(false);
+  const [errorExport, setErrorExport] = useState("");
+  // Exportar el seguimiento: solo el admin y solo cuando el ticket ya está resuelto
+  const puedeExportar = user?.rol === "admin" && incident?.estado === "resuelto";
+
+  const exportar = async () => {
+    if (!incident) return;
+    setExportando(true);
+    setErrorExport("");
+    try {
+      await exportarSeguimiento(incident);
+    } catch {
+      setErrorExport("No se pudo generar el Excel. Intenta de nuevo.");
+    } finally {
+      setExportando(false);
+    }
+  };
   if (!incident) return null;
 
   const status = ESTADO_LABELS[incident.estado] || incident.estado;
@@ -118,6 +139,21 @@ export default function TicketDetailModal({ incident, onClose, onBack }: TicketD
                 </div>
               )}
             </div>
+
+            {/* Exportar el seguimiento de este ticket (admin, ticket resuelto) */}
+            {puedeExportar && (
+              <div className="px-6 pb-4">
+                <button
+                  onClick={exportar}
+                  disabled={exportando}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-green-200 bg-green-50 py-2.5 text-sm font-semibold text-green-700 disabled:opacity-60"
+                >
+                  <FileSpreadsheet size={16} />
+                  {exportando ? "Generando Excel..." : "Exportar seguimiento (Excel)"}
+                </button>
+                {errorExport && <p className="mt-1 text-xs text-red-500 font-inter">{errorExport}</p>}
+              </div>
+            )}
 
             {/* Footer */}
             <div className="bg-[#F8F8FC] dark:bg-gray-950 px-6 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center rounded-b-2xl">

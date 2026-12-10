@@ -16,6 +16,7 @@ import FaqModal from "../components/FaqModal";
 import BottomTab from "../components/BottomTab";
 import { api } from "../services/api";
 import { logger } from "../services/logger";
+import { useActualizacionAutomatica, siCambio } from "../hooks/useActualizacionAutomatica";
 import { useAuth } from "../contexts/AuthContext";
 import { GRUPOS, getCategoriaLabel } from "../constants/categorias";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../constants/colors";
@@ -83,18 +84,12 @@ export default function InicioScreen() {
   const [ultimoReporte, setUltimoReporte] = useState<UltimoReporte | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
 
-  // Al abrir la pantalla: si no hay sesión, vuelve al login; si hay, carga los datos
-  useEffect(() => {
-    if (initializing) return;
-    if (!user) {
-      router.replace("/");
-      return;
-    }
-
+  // Pide el último reporte y los avisos. Se usa al abrir y cada 15 s (sin mostrar "cargando" otra vez)
+  const cargarDatos = useCallback(() => {
     // 1. El último reporte que envió el usuario
     const pedirUltimoReporte = api
       .get<{ items: UltimoReporte[] }>("/incidents?limit=1")
-      .then((data) => setUltimoReporte(data.items[0] ?? null))
+      .then((data) => setUltimoReporte(siCambio<UltimoReporte | null>(data.items[0] ?? null)))
       .catch((err) => {
         logger.error("Inicio: error cargando ultimo reporte", { error: (err as Error).message });
       });
@@ -125,14 +120,27 @@ export default function InicioScreen() {
           }))
           .reverse() // el más reciente primero
           .slice(0, 5); // solo los 5 últimos
-        setAvisos(lista);
+        setAvisos(siCambio(lista));
       })
       .catch((err) => {
         logger.error("Inicio: error cargando avisos", { error: (err as Error).message });
       });
 
-    Promise.all([pedirUltimoReporte, pedirAvisos]).finally(() => setCargando(false));
-  }, [initializing, user, router]);
+    return Promise.all([pedirUltimoReporte, pedirAvisos]).finally(() => setCargando(false));
+  }, []);
+
+  // Al abrir la pantalla: si no hay sesión, vuelve al login; si hay, carga los datos
+  useEffect(() => {
+    if (initializing) return;
+    if (!user) {
+      router.replace("/");
+      return;
+    }
+    cargarDatos();
+  }, [initializing, user, router, cargarDatos]);
+
+  // Se actualiza sola cada 15 s y cuando llega una notificación (solo con sesión)
+  useActualizacionAutomatica(cargarDatos, { pausado: !user });
 
   // Botones que despliega "Reportar incidente": abren el formulario con el grupo elegido
   const handleSubmenuPress = useCallback(

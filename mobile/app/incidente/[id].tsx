@@ -12,6 +12,7 @@ import { api } from "../../src/services/api";
 import AppHeader from "../../src/components/AppHeader";
 import IncidentPhoto from "../../src/components/IncidentPhoto";
 import ChatTicket from "../../src/components/ChatTicket";
+import { useActualizacionAutomatica, siCambio } from "../../src/hooks/useActualizacionAutomatica";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../../src/constants/colors";
 import { getCategoriaLabel } from "../../src/constants/categorias";
 import { formatTicketId, formatDate } from "../../src/lib/format";
@@ -71,12 +72,15 @@ export default function IncidentDetailScreen() {
     if (!id) return;
     api
       .get<IncidentDetail>(`/incidents/${id}`)
-      .then(setIncident)
+      .then((nuevo) => setIncident(siCambio<IncidentDetail | null>(nuevo)))
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Error al cargar el incidente");
       })
       .finally(() => setLoading(false));
   }, [id]);
+
+  // El estado y la solución se actualizan solos cada 15 s (el chat se actualiza aparte)
+  useActualizacionAutomatica(cargarDetalle, { pausado: !id });
 
   useEffect(() => {
     if (!id) {

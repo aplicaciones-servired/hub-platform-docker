@@ -7,6 +7,7 @@ import { logger } from "../services/logger";
 import { formatDate } from "../lib/format";
 import IncidentPhoto from "./IncidentPhoto";
 import FotosSelector from "./FotosSelector";
+import { useActualizacionAutomatica, siCambio } from "../hooks/useActualizacionAutomatica";
 
 // Un mensaje del chat del ticket, tal como lo manda el backend (GET /incidents/:id/mensajes)
 interface Mensaje {
@@ -50,7 +51,7 @@ export default function ChatTicket({ ticketId, onEnviado }: ChatTicketProps) {
     setError("");
     return api
       .get<RespuestaChat>(`/incidents/${ticketId}/mensajes`)
-      .then(setChat)
+      .then((nuevo) => setChat(siCambio<RespuestaChat | null>(nuevo)))
       .catch((err) => {
         logger.error("Chat: error cargando mensajes", { error: (err as Error).message });
         setError("No se pudo cargar el seguimiento.");
@@ -61,6 +62,11 @@ export default function ChatTicket({ ticketId, onEnviado }: ChatTicketProps) {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // Mensajes nuevos cada 15 s y al llegar una notificación. Lo que el punto está escribiendo
+  // (texto y fotos) está en su propio estado, así que actualizar la lista no lo borra.
+  // Mientras envía, no se actualiza.
+  useActualizacionAutomatica(cargar, { pausado: enviando });
 
   const enviar = async () => {
     if (!texto.trim() && fotos.length === 0) return;
