@@ -12,6 +12,7 @@ import { api } from "../../src/services/api";
 import AppHeader from "../../src/components/AppHeader";
 import IncidentPhoto from "../../src/components/IncidentPhoto";
 import ChatTicket from "../../src/components/ChatTicket";
+import { useAvisos } from "../../src/contexts/AvisosContext";
 import { useActualizacionAutomatica, siCambio } from "../../src/hooks/useActualizacionAutomatica";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../../src/constants/colors";
 import { getCategoriaLabel } from "../../src/constants/categorias";
@@ -82,6 +83,16 @@ export default function IncidentDetailScreen() {
   // El estado y la solución se actualizan solos cada 15 s (el chat se actualiza aparte)
   useActualizacionAutomatica(cargarDetalle, { pausado: !id });
 
+  // Entró al ticket: el aviso verde de este ticket se quita (y si llega otro mientras lo ve, también)
+  const { pendientes, marcarVisto } = useAvisos();
+  const hayAvisoDeEste = !!id && pendientes.some((a) => a.ticketId === id);
+  useEffect(() => {
+    if (id) marcarVisto(id);
+  }, [id, marcarVisto]);
+  useEffect(() => {
+    if (hayAvisoDeEste && id) marcarVisto(id);
+  }, [hayAvisoDeEste, id, marcarVisto]);
+
   useEffect(() => {
     if (!id) {
       setError("No se recibió el identificador del ticket");
@@ -134,6 +145,7 @@ export default function IncidentDetailScreen() {
         title="Detalle del Reporte"
         subtitle="Aquí ves toda la información del incidente que reportaste"
         onBack={goBack}
+        ticketActual={incident.id}
       />
 
       <ScrollView

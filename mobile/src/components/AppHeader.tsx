@@ -5,12 +5,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, LogOut } from "lucide-react-native";
 import Logo from "./Logo";
 import { useAuth } from "../contexts/AuthContext";
+import AvisoNuevoBanner from "./AvisoNuevoBanner";
 
 // Datos que recibe el encabezado desde cada pantalla
 interface AppHeaderProps {
   title: string;        // Nombre de la pantalla (obligatorio)
   subtitle?: string;    // Frase corta debajo del título (opcional, por eso el "?")
   onBack?: () => void;  // Si se pasa, aparece la flecha para volver (opcional)
+  ticketActual?: string; // En el detalle de un ticket: no mostrar el aviso verde de ese mismo ticket
 }
 
 
@@ -28,7 +30,7 @@ function confirmarSalida(): Promise<boolean> {
   });
 }
 
-export default function AppHeader({ title, subtitle, onBack }: AppHeaderProps) {
+export default function AppHeader({ title, subtitle, onBack, ticketActual }: AppHeaderProps) {
   const insets = useSafeAreaInsets(); // Espacio de la barra de estado del celular
   const { user, logout } = useAuth(); // Usuario que inició sesión y la función para salir
   const router = useRouter();
@@ -107,6 +109,9 @@ export default function AppHeader({ title, subtitle, onBack }: AppHeaderProps) {
         ) : null}
       </View>
 
+      {/* Aviso verde de mensaje nuevo (debajo de la fila de "Salir"); se queda hasta abrir el ticket */}
+      {user ? <AvisoNuevoBanner ticketActual={ticketActual} /> : null}
+
       {/* FILA 2: flecha (opcional) + título + subtítulo (opcional) */}
       <View
         style={{
@@ -141,4 +146,4 @@ export default function AppHeader({ title, subtitle, onBack }: AppHeaderProps) {
       </View>
     </View>
   );
-}
+}

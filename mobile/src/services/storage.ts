@@ -150,6 +150,17 @@ export async function deleteSavedPushToken(): Promise<void> {
   await nativeDelete(PUSH_TOKEN_KEY);
 }
 
+// Datos pequeños que deben quedar guardados en el celular (por ejemplo, qué avisos ya vio el punto)
+export async function guardarDato(key: string, valor: string): Promise<void> {
+  if (Platform.OS === "web") webSet(key, valor);
+  else await nativeSet(key, valor);
+}
+
+export async function leerDato(key: string): Promise<string | null> {
+  if (Platform.OS === "web") return webGet(key);
+  return nativeGet(key);
+}
+
 export async function saveCache(key: string, data: unknown): Promise<void> {
   const value = JSON.stringify({ data, ts: Date.now() });
   if (Platform.OS === "web") {
