@@ -18,6 +18,7 @@ import AnalyticsFilters, { type FilterPreset } from "@/components/AnalyticsFilte
 import { api } from "@/lib/api";
 import { logger } from "@/lib/logger";
 import { formatDateRange, getDateRange } from "@/lib/utils";
+import { esDeDesarrollo } from "@/lib/responsable";
 import type { KpiResponse } from "@hub/shared/types/api";
 
 function ChartSkeleton() {
@@ -322,10 +323,10 @@ export default function AnalyticsPage() {
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl p-6">
           <div className="mb-5">
             <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 font-inter">
-               Tickets por Técnico
+               Tickets por Técnico / Desarrollador
             </h3>
             <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400 font-inter">
-              Carga de trabajo por Tecnico
+              Carga de trabajo de cada persona (los de Desarrollo en naranja)
             </p>
           </div>
           {chartsLoading ? <ChartSkeleton /> : <TecnicoPieChart data={tecnicoData} />}
@@ -336,17 +337,17 @@ export default function AnalyticsPage() {
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 mb-6">
         <div className="mb-5">
           <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 font-inter">
-             Tiempo Promedio de Resolución por Técnico
+             Tiempo Promedio de Resolución por Técnico / Desarrollador
           </h3>
           <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400 font-inter">
-            Cuánto se demora cada técnico en cerrar un caso
+            Cuánto se demora cada persona en cerrar un caso
           </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-[#F8F8FC] dark:bg-gray-800">
-                <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Técnico</th>
+                <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">TI / Desarrollo</th>
                 <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Tickets Resueltos</th>
                 <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Tiempo Promedio</th>
               </tr>
@@ -359,7 +360,7 @@ export default function AnalyticsPage() {
               ) : (
                 tiempoTecnicoData.map((t: any) => (
                   <tr key={t.agente} className="border-t border-gray-100 dark:border-gray-700">
-                    <td className="px-3 py-2 text-sm font-medium text-gray-800 dark:text-gray-100">{t.agente}</td>
+                    <td className={`px-3 py-2 text-sm font-medium ${esDeDesarrollo(t.agente) ? "text-orange-600" : "text-gray-800 dark:text-gray-100"}`}>{t.agente}</td>
                     <td className="px-3 py-2 text-sm text-gray-600">{t.totalResueltos}</td>
                     <td className="px-3 py-2 text-sm text-[#25207E] font-semibold">
                       {t.promedioHoras >= 1 ? `${t.promedioHoras} h` : `${Math.round(t.promedioHoras * 60)} min`}

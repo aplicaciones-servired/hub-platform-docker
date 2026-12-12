@@ -948,15 +948,23 @@ export async function getStats(
       else if (row.estado === "en_proceso") statusCounts.enProceso += row.total;
       else if (row.estado === "resuelto") statusCounts.resueltos += row.total;
     }
-        // ── NUEVO: Tickets por técnico (para gráfica circular) ──
+    // Quién atiende: el técnico, o en Desarrollo el NOMBRE de quien lo tomó (o lo resolvió) marcado "(Desarrollo)".
+    // Igual que la columna "TI / Desarrollo" del Excel y el PDF.
+    const responsable = sql<string>`CASE WHEN ${incidents.en_area_desarrollo} THEN COALESCE(
+      (SELECT u.nombre FROM users u WHERE u.id = COALESCE(${incidents.atendido_por_id}, ${incidents.cerrado_por})) || ' (Desarrollo)',
+      'Área de Desarrollo (sin tomar)'
+    ) ELSE ${incidents.agente} END`;
+    const tieneResponsable = or(eq(incidents.en_area_desarrollo, true), and(isNotNull(incidents.agente), ne(incidents.agente, "")));
+
+        // ── NUEVO: Tickets por técnico / desarrollador (para gráfica circular) ──
     const tecnicoRows = await db
       .select({
-        agente: incidents.agente,
+        agente: responsable,
         total: sql<number>`count(*)::int`,
       })
       .from(incidents)
-      .where(and(whereClause, isNotNull(incidents.agente), ne(incidents.agente, "")))
-      .groupBy(incidents.agente)
+      .where(and(whereClause, tieneResponsable))
+      .groupBy(responsable)
       .orderBy(sql`count(*) desc`);
 
     const ticketsPorTecnico = tecnicoRows.map((row) => ({
@@ -967,7 +975,7 @@ export async function getStats(
     // ── NUEVO: Tiempo promedio de resolución por técnico ──
     const tiempoRows = await db
       .select({
-        agente: incidents.agente,
+        agente: responsable,
         promedioHoras: sql<string>`ROUND(AVG(EXTRACT(EPOCH FROM (${incidents.fecha_cierre} - ${incidents.created_at})) / 3600)::numeric, 1)`,
         totalResueltos: sql<number>`count(*)::int`,
       })
@@ -976,9 +984,9 @@ export async function getStats(
         whereClause,
         eq(incidents.estado, "resuelto"),
         isNotNull(incidents.fecha_cierre),
-        isNotNull(incidents.agente),
+        tieneResponsable,
       ))
-      .groupBy(incidents.agente)
+      .groupBy(responsable)
       .orderBy(sql`count(*) desc`);
 
     const tiempoPorTecnico = tiempoRows.map((row) => ({
