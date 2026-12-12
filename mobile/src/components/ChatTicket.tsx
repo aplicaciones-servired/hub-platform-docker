@@ -188,6 +188,14 @@ function Burbuja({ mensaje: m }: { mensaje: Mensaje }) {
           <Text className="text-[13px] font-bold text-[#15803D] font-inter">Solución · {m.autor}</Text>
         </View>
         <Text className="text-sm text-[#1F2937] font-inter leading-relaxed">{m.texto}</Text>
+        {/* Fotos que el técnico o desarrollador adjuntó al resolver */}
+        {m.imagenes?.length > 0 ? (
+          <View className="flex-row flex-wrap gap-2 mt-2">
+            {m.imagenes.map((key) => (
+              <IncidentPhoto key={key} imageKey={key} style={{ width: 110, height: 110, borderRadius: 8, backgroundColor: "#E5E7EB" }} />
+            ))}
+          </View>
+        ) : null}
         <Text className="text-[10px] text-[#6B7280] font-inter mt-1">{formatDate(m.fecha)}</Text>
       </View>
     );

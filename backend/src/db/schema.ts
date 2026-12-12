@@ -75,6 +75,8 @@ export const incidents = pgTable(
     devuelto_desarrollo: boolean("devuelto_desarrollo").notNull().default(false),
     atendido_por_id: uuid("atendido_por_id").references(() => users.id, { onDelete: "set null" }),
     solucion: text("solucion"),
+    // Fotos adjuntas al resolver (llaves de MinIO); se ven en el seguimiento con la solución
+    solucion_imagenes: text("solucion_imagenes").array(),
     imagen_url: varchar("imagen_url", { length: 500 }),
     cerrado_por: uuid("cerrado_por").references(() => users.id, { onDelete: "set null" }),
     fecha_cierre: timestamp("fecha_cierre"),

@@ -11,6 +11,8 @@ import { logger } from "@/lib/logger";
 import { formatDateRange, getDateRange } from "@/lib/utils";
 
 // Lo que trae /incidents/export-data: el ticket más su área y quién lo resolvió
+import { responsableDe, esDeDesarrollo, resueltoPorLegible } from "@/lib/responsable";
+
 type IncidentExport = Incident & {
   area?: "TI" | "Desarrollo";
   resuelto_por?: string | null;
@@ -181,7 +183,8 @@ async function handleExport(
     else if (inc.estado === "en_proceso") estadoMap.en_proceso++;
     else if (inc.estado === "resuelto") estadoMap.resuelto++;
 
-    const ag = inc.agente || "Sin asignar";
+    // Técnico, o el desarrollador que tomó el caso marcado "(Desarrollo)"
+    const ag = responsableDe(inc);
     const e = agMap.get(ag) || { a: 0, p: 0, ep: 0, r: 0, tiempos: [] };
     if (inc.estado === "abierto") e.a++;
     else if (inc.estado === "pendiente") e.p++;
@@ -386,7 +389,11 @@ async function handleExport(
     { metrica: "En Proceso", formula: `=COUNTIF(Detalle!D6:D${lastRow},"en_proceso")`, desc: "Siendo atendidos actualmente" },
     { metrica: "Pendientes", formula: `=COUNTIF(Detalle!D6:D${lastRow},"pendiente")`, desc: "En espera (marcados a mano)" },
     { metrica: "Resueltos", formula: `=COUNTIF(Detalle!D6:D${lastRow},"resuelto")`, desc: "Cerrados exitosamente" },
-    { metrica: "Técnicos que atendieron", formula: `=COUNTIFS(H25:H${24 + agMap.size},"<>Sin asignar",H25:H${24 + agMap.size},"<>Área de Desarrollo",M25:M${24 + agMap.size},">0")`, desc: "Técnicos con incidentes asignados" },
+    {
+      metrica: "Técnicos / desarrolladores",
+      formula: `=COUNTIFS(H25:H${24 + agMap.size},"<>Sin asignar",H25:H${24 + agMap.size},"<>*(Desarrollo)",H25:H${24 + agMap.size},"<>Área de Desarrollo (sin tomar)",M25:M${24 + agMap.size},">0")&" / "&COUNTIFS(H25:H${24 + agMap.size},"*(Desarrollo)",M25:M${24 + agMap.size},">0")`,
+      desc: "Técnicos y desarrolladores que atendieron tickets",
+    },
     { metrica: "Resueltos con solución", formula: `=COUNTIFS(Detalle!D6:D${lastRow},"resuelto",Detalle!G6:G${lastRow},"<>")`, desc: "Tickets cerrados con descripción de solución" },
     { metrica: "Tiempo promedio global", formula: `=IFERROR(INT(ROUND(AVERAGE(Detalle!J6:J${lastRow})*60,0)/60)&" h "&MOD(ROUND(AVERAGE(Detalle!J6:J${lastRow})*60,0),60)&" min","—")`, desc: "Promedio de todos los tickets resueltos" },
     { metrica: "Ticket más rápido", formula: `=IFERROR(INT(ROUND(MIN(Detalle!J6:J${lastRow})*60,0)/60)&" h "&MOD(ROUND(MIN(Detalle!J6:J${lastRow})*60,0),60)&" min","—")`, desc: "Menor tiempo de resolución" },
@@ -523,12 +530,12 @@ async function handleExport(
   // RESUMEN POR TÉCNICO (una fila más abajo: el cuadro de estados ahora tiene 4 filas)
   wsRes.mergeCells("H23:O23");
   const agH = wsRes.getCell("H23");
-  agH.value = "RESUMEN POR TÉCNICO";
+  agH.value = "RESUMEN POR TÉCNICO / DESARROLLADOR";
   agH.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" }, name: "Calibri" };
   agH.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AZUL } };
   agH.alignment = { horizontal: "center" };
 
-  ["Técnico / Área", "Abiert.", "Proceso", "Pend.", "Res.", "Total", "T. Prom.", "T. Prom. (h)"].forEach((l, i) => {
+  ["TI / Desarrollo", "Abiert.", "Proceso", "Pend.", "Res.", "Total", "T. Prom.", "T. Prom. (h)"].forEach((l, i) => {
     const c = wsRes.getCell(24, 8 + i);
     c.value = l;
     Object.assign(c, headerStyle(LIGHT_AZUL));
@@ -553,7 +560,8 @@ async function handleExport(
   agRows.forEach((row, i) => {
     const r = 25 + i;
     wsRes.getCell(r, 8).value = row.ag;
-    wsRes.getCell(r, 8).font = { bold: true, size: 10, color: { argb: AZUL }, name: "Calibri" };
+    // Los desarrolladores en naranja, para distinguirlos de los técnicos
+    wsRes.getCell(r, 8).font = { bold: true, size: 10, color: { argb: esDeDesarrollo(row.ag) ? "FFEA580C" : AZUL }, name: "Calibri" };
     wsRes.getCell(r, 8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: LIGHT_AZUL } };
     Object.assign(wsRes.getCell(r, 8), cellBorder);
 
@@ -871,7 +879,7 @@ async function handleExport(
   wsDet.getCell("A4").font = { size: 9, color: { argb: GRAY }, name: "Calibri" };
 
   const detHeaders = [
-    "Código del punto", "Nombre", "Punto de Venta", "Estado", "Técnico / Área",
+    "Código del punto", "Nombre", "Punto de Venta", "Estado", "TI / Desarrollo",
     "Descripción", "Solución", "Creado", "Cierre",
     "Tiempo (h)", "Tiempo de Resolución", "Área", "Resuelto por",
   ];
@@ -892,7 +900,7 @@ async function handleExport(
     wsDet.getCell(r, 2).value = inc.nombre || "";
     wsDet.getCell(r, 3).value = inc.punto_venta || "";
     wsDet.getCell(r, 4).value = inc.estado || "";
-    wsDet.getCell(r, 5).value = inc.agente || "Sin asignar";
+    wsDet.getCell(r, 5).value = responsableDe(inc);
     wsDet.getCell(r, 6).value = inc.descripcion || "";
     wsDet.getCell(r, 7).value = inc.solucion || "";
     wsDet.getCell(r, 8).value = new Date(inc.created_at);
@@ -911,7 +919,7 @@ async function handleExport(
 
     // Área (TI o Desarrollo) y quién lo resolvió ("Área de Desarrollo: [nombre]" si fue un desarrollador)
     wsDet.getCell(r, 12).value = inc.area ?? "TI";
-    wsDet.getCell(r, 13).value = inc.resuelto_por || (inc.estado === "resuelto" ? "—" : "");
+    wsDet.getCell(r, 13).value = resueltoPorLegible(inc.resuelto_por) || (inc.estado === "resuelto" ? "—" : "");
 
         for (let c = 1; c <= 13; c++) {
       const cell = wsDet.getCell(r, c);
@@ -923,6 +931,11 @@ async function handleExport(
       };
       Object.assign(cell, cellBorder);
       if (isZebra && (c <= 9 || c >= 12)) cell.fill = zebraFill;
+    }
+
+    // El desarrollador en naranja también en la columna TI / Desarrollo
+    if (esDeDesarrollo(responsableDe(inc))) {
+      wsDet.getCell(r, 5).font = { bold: true, size: 10, color: { argb: "FFEA580C" }, name: "Calibri" };
     }
 
     // Área en color: azul TI, naranja Desarrollo
@@ -1011,7 +1024,8 @@ async function handleExportPDF(
     else if (inc.estado === "en_proceso") estadoMap.en_proceso++;
     else if (inc.estado === "resuelto") estadoMap.resuelto++;
 
-    const ag = inc.agente || "Sin asignar";
+    // Técnico, o el desarrollador que tomó el caso marcado "(Desarrollo)"
+    const ag = responsableDe(inc);
     const e = agMap.get(ag) || { a: 0, p: 0, ep: 0, r: 0, tiempos: [] };
     if (inc.estado === "abierto") e.a++;
     else if (inc.estado === "pendiente") e.p++;
@@ -1020,7 +1034,7 @@ async function handleExportPDF(
 
     porArea[inc.area === "Desarrollo" ? "Desarrollo" : "TI"]++;
     if (inc.estado === "resuelto") {
-      const quien = inc.resuelto_por || "Sin registro";
+      const quien = resueltoPorLegible(inc.resuelto_por) || "Sin registro";
       resueltoPorMap.set(quien, (resueltoPorMap.get(quien) ?? 0) + 1);
     }
 
@@ -1044,7 +1058,7 @@ async function handleExportPDF(
     const hayResueltos = tiempos.length > 0;
   const fmtT = (min: number) => (hayResueltos ? fmtDuracion(Math.round(min)) : "Sin tickets resueltos");
   // Técnicos reales (sin contar "Sin asignar" ni el área) y desarrolladores que tomaron o resolvieron tickets
-  const agentesReales = [...agMap.keys()].filter((a) => a !== "Sin asignar" && a !== "Área de Desarrollo").length;
+  const agentesReales = [...agMap.keys()].filter((a) => a !== "Sin asignar" && !esDeDesarrollo(a)).length;
   const desarrolladores = new Set(
     incidents
       .flatMap((i) => [
@@ -1350,10 +1364,10 @@ async function handleExportPDF(
   });
 
   // ── 5. Por Agente ──
-  title("5. Resumen por Técnico", RESERVA_TABLA);
+  title("5. Resumen por Técnico / Desarrollador", RESERVA_TABLA);
   const cols = [0.28, 0.1, 0.11, 0.1, 0.1, 0.11, 0.2];
   tabla({
-    columnas: ["Técnico / Área", "Abiert.", "Proceso", "Pend.", "Res.", "Total", "T. Promedio"].map((titulo, i) => ({ titulo, ancho: cols[i] })),
+    columnas: ["TI / Desarrollo", "Abiert.", "Proceso", "Pend.", "Res.", "Total", "T. Promedio"].map((titulo, i) => ({ titulo, ancho: cols[i] })),
     filas: agRows.map((row) => [
       row.ag,
       String(row.a),

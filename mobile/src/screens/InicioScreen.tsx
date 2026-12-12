@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import BottomTab from "../components/BottomTab";
 import { api } from "../services/api";
 import { logger } from "../services/logger";
 import { useActualizacionAutomatica, siCambio } from "../hooks/useActualizacionAutomatica";
+import { useAvisos } from "../contexts/AvisosContext";
 import { useAuth } from "../contexts/AuthContext";
 import { GRUPOS, getCategoriaLabel } from "../constants/categorias";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../constants/colors";
@@ -82,7 +83,25 @@ export default function InicioScreen() {
   const [showFaq, setShowFaq] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [ultimoReporte, setUltimoReporte] = useState<UltimoReporte | null>(null);
-  const [avisos, setAvisos] = useState<Aviso[]>([]);
+  // Los avisos vienen del mismo lugar que el aviso verde (una sola consulta para los dos)
+  const { todos, actualizar: actualizarAvisos } = useAvisos();
+  const avisos: Aviso[] = useMemo(
+    () =>
+      [...todos]
+        .reverse() // el más reciente primero
+        .slice(0, 5) // solo los 5 últimos
+        .map((a) => ({
+          id: a.id,
+          texto: a.texto
+            .replace(/\*\*/g, "") // quita los ** del texto
+            .replace("Si necesita mas ayuda, contactenos.", "") // frase de avisos viejos
+            .trim(),
+          fecha: a.fecha,
+          ticketId: a.ticketId,
+          tipo: tipoDeAviso(a.tipo, a.texto),
+        })),
+    [todos]
+  );
 
   // Pide el último reporte y los avisos. Se usa al abrir y cada 15 s (sin mostrar "cargando" otra vez)
   const cargarDatos = useCallback(() => {
@@ -94,40 +113,11 @@ export default function InicioScreen() {
         logger.error("Inicio: error cargando ultimo reporte", { error: (err as Error).message });
       });
 
-    // 2. Los avisos del sistema (mensajes del bot que hablan de un ticket)
-    const pedirAvisos = api
-      .get<{
-        items: {
-          id: string;
-          content: string;
-          is_bot: boolean;
-          created_at: string;
-          metadata?: { ticketId?: string; tipo?: string } | null;
-        }[];
-      }>("/chat/history?limit=30")
-      .then((data) => {
-        const lista: Aviso[] = (data.items ?? [])
-          .filter((msg) => msg.is_bot && msg.metadata?.ticketId)
-          .map((msg) => ({
-            id: msg.id,
-            texto: msg.content
-              .replace(/\*\*/g, "") // quita los ** del texto
-              .replace("Si necesita mas ayuda, contactenos.", "") // frase de avisos viejos
-              .trim(), // quita los espacios y saltos de línea que sobran al final
-            fecha: msg.created_at,
-            ticketId: msg.metadata!.ticketId!,
-            tipo: tipoDeAviso(msg.metadata?.tipo, msg.content),
-          }))
-          .reverse() // el más reciente primero
-          .slice(0, 5); // solo los 5 últimos
-        setAvisos(siCambio(lista));
-      })
-      .catch((err) => {
-        logger.error("Inicio: error cargando avisos", { error: (err as Error).message });
-      });
+    // 2. Los avisos: los trae el mismo contexto del aviso verde (aquí solo se le pide actualizar)
+    actualizarAvisos();
 
-    return Promise.all([pedirUltimoReporte, pedirAvisos]).finally(() => setCargando(false));
-  }, []);
+    return pedirUltimoReporte.finally(() => setCargando(false));
+  }, [actualizarAvisos]);
 
   // Al abrir la pantalla: si no hay sesión, vuelve al login; si hay, carga los datos
   useEffect(() => {

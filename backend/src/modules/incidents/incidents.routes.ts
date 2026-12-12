@@ -36,12 +36,15 @@ import {
 import { authMiddleware } from "../../middlewares/auth";
 import { adminOnly, equipoOnly, soloAdmin } from "../../middlewares/admin";
 import { z } from "zod";
+import { claveDeLimite } from "../../lib/limites";
 
 const router = Router();
 
+// Por persona (no por IP): ver lib/limites.ts
 const incidentsLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 300,
+  keyGenerator: claveDeLimite,
   message: { error: "Demasiadas solicitudes. Intenta de nuevo en 1 minuto." },
   standardHeaders: true,
   legacyHeaders: false,

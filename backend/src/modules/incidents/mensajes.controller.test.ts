@@ -95,6 +95,15 @@ describe("chat de seguimiento: turno del punto", () => {
     expect(turnoDelPunto([solicitud, pideRespuesta, delPunto, delPunto, delPunto]).motivo).not.toBeNull();
   });
 
+  it("si llega un mensaje normal ANTES de que el punto conteste, el pedido sigue abierto", () => {
+    expect(turnoDelPunto([solicitud, pideRespuesta, informativo])).toEqual({ motivo: null, restantes: 3 });
+    expect(turnoDelPunto([solicitud, pideRespuesta, informativo, delPunto])).toEqual({ motivo: null, restantes: 2 });
+  });
+
+  it("si el punto ya contestó y el equipo responde con un mensaje normal, el turno se cierra", () => {
+    expect(turnoDelPunto([solicitud, pideRespuesta, delPunto, informativo]).motivo).not.toBeNull();
+  });
+
   it("cuando el técnico vuelve a pedir respuesta, el punto tiene otros 3", () => {
     const chat = [solicitud, pideRespuesta, delPunto, delPunto, delPunto, pideRespuesta];
     expect(turnoDelPunto(chat)).toEqual({ motivo: null, restantes: 3 });

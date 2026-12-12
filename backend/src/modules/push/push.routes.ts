@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { claveDeLimite } from "../../lib/limites";
 import { registerToken, unregisterToken } from "./push.controller";
 import { validate } from "../../middlewares/validate";
 import { registerPushSchema } from "./push.schema";
@@ -10,6 +11,7 @@ const router = Router();
 const pushLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
+  keyGenerator: claveDeLimite, // por persona, no por IP
   message: { error: "Demasiadas solicitudes. Intenta de nuevo en 1 minuto." },
   standardHeaders: true,
   legacyHeaders: false,

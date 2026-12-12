@@ -354,7 +354,7 @@ export async function updateIncident(
 ): Promise<void> {
   try {
     const { id } = req.params as { id: string };
-    const { estado, agente, tecnico_id, solucion, imagen_url, comentario } = req.body;
+    const { estado, agente, tecnico_id, solucion, solucion_imagenes, imagen_url, comentario } = req.body;
 
     if ((tecnico_id !== undefined || agente !== undefined) && !isAdminRole(req.user!.rol)) {
       res.status(403).json({ error: "Solo un administrador o técnico puede asignar técnicos" });
@@ -464,6 +464,8 @@ export async function updateIncident(
       updateData.agente = agente;
     }
     if (solucion !== undefined) updateData.solucion = solucion;
+    // Las fotos de la solución solo se guardan al resolver
+    if (estado === "resuelto" && solucion_imagenes !== undefined) updateData.solucion_imagenes = solucion_imagenes;
     if (imagen_url !== undefined) updateData.imagen_url = imagen_url;
 
     if (estado === "resuelto") {
@@ -858,7 +860,8 @@ export async function getStats(
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const dayExpr = sql`date_trunc('day', ${incidents.created_at})`;
+    // Día en hora de Colombia (created_at se guarda en UTC)
+    const dayExpr = sql`date_trunc('day', (${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`;
 
     const timelineRows = await db
       .select({
@@ -987,7 +990,7 @@ export async function getStats(
         // ── Horas pico por franjas de atención (hora de Colombia) ──
     // Mañana 6:00 a. m. a 12:00 p. m., tarde 12:00 p. m. a 6:00 p. m.,
     // noche 6:00 p. m. a 8:30 p. m. Lo demás cuenta como "Fuera de horario".
-    const horaLocal = sql`(${incidents.created_at} AT TIME ZONE 'America/Bogota')::time`;
+    const horaLocal = sql`((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')::time`;
     const franjaRows = await db
       .select({
         franja: sql<string>`CASE
@@ -1014,15 +1017,15 @@ export async function getStats(
         // ── NUEVO: Top 5 momentos más concurridos (día + hora) ──
     const momentosRows = await db
       .select({
-        fecha: sql<string>`to_char(${incidents.created_at} AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
-        hora: sql<number>`EXTRACT(HOUR FROM ${incidents.created_at} AT TIME ZONE 'America/Bogota')::int`,
+        fecha: sql<string>`to_char((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
+        hora: sql<number>`EXTRACT(HOUR FROM (${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')::int`,
         total: sql<number>`count(*)::int`,
       })
       .from(incidents)
       .where(whereClause)
       .groupBy(
-        sql`to_char(${incidents.created_at} AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
-        sql`EXTRACT(HOUR FROM ${incidents.created_at} AT TIME ZONE 'America/Bogota')`
+        sql`to_char((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
+        sql`EXTRACT(HOUR FROM (${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`
       )
       .orderBy(sql`count(*) desc`)
       .limit(5);

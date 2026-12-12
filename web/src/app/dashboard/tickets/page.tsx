@@ -19,6 +19,7 @@ import { obtenerTicketsExportacion } from "@/lib/exportar";
 import { logger } from "@/lib/logger";
 import { formatDateShort, formatDescription, getDateRange, isAdminRole, ESTADO_LABELS } from "@/lib/utils";
 import { getCategoriaLabel } from "@/lib/categorias";
+import { responsableDe } from "@/lib/responsable";
 import type { Incident } from "@hub/shared/types/incident";
 
 type IncidentItem = Incident;
@@ -373,7 +374,7 @@ export default function TicketsPage() {
       { header: "Teléfono", key: "tel", width: 14 },
       { header: "Punto de Venta", key: "pv", width: 22 },
       { header: "Estado", key: "est", width: 14 },
-      { header: "Técnico", key: "tecnico", width: 20 },
+      { header: "TI / Desarrollo", key: "tecnico", width: 28 },
       { header: "Descripción de la falla", key: "desc", width: 50 },
       { header: "Solución del problema", key: "sol", width: 50 },
       { header: "Seguimiento", key: "seg", width: 50 },
@@ -392,7 +393,8 @@ export default function TicketsPage() {
       row.getCell(3).value = inc.telefono;
       row.getCell(4).value = inc.punto_venta;
       row.getCell(5).value = ESTADO_LABELS[inc.estado] || inc.estado;
-      row.getCell(6).value = inc.agente || "";
+      // Técnico, o el desarrollador que tomó el caso marcado "(Desarrollo)"
+      row.getCell(6).value = responsableDe(inc);
       row.getCell(7).value = inc.descripcion;
       row.getCell(8).value = inc.solucion || "";
       row.getCell(9).value = (inc as any).comments ? (inc as any).comments.map((c: any) => c.texto).join(" | ") : "";

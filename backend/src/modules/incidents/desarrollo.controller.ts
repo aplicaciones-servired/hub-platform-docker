@@ -222,7 +222,7 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
   try {
     const { id } = req.params as { id: string };
     const user = req.user!;
-    const { solucion } = req.body as { solucion: string };
+    const { solucion, solucion_imagenes } = req.body as { solucion: string; solucion_imagenes?: string[] };
 
     if (user.rol !== "desarrollador") {
       res.status(403).json({ error: "Solo el Área de Desarrollo usa esta opción" });
@@ -250,6 +250,7 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
       .set({
         estado: "resuelto",
         solucion,
+        solucion_imagenes: solucion_imagenes ?? null,
         cerrado_por: user.userId,
         fecha_cierre: new Date(),
         updated_at: new Date(),

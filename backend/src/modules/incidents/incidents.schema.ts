@@ -81,6 +81,8 @@ export const updateIncidentSchema = z.object({
   agente: z.string().min(1, "El técnico no puede estar vacío").max(100).optional(),
   tecnico_id: z.string().uuid().nullable().optional(),
   solucion: z.string().max(5000).optional(),
+  // Fotos de la solución (máximo 3), se mandan al resolver
+  solucion_imagenes: z.array(z.string().regex(/^incidentes\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/, "Foto inválida")).max(3, "Máximo 3 fotos en la solución").optional(),
   imagen_url: z
     .string()
     .max(500)
@@ -121,6 +123,7 @@ export const devolverDesarrolloSchema = motivoDesarrolloSchema.extend({
 // Área de Desarrollo: cómo se resolvió
 export const solucionDesarrolloSchema = z.object({
   solucion: z.string().trim().min(3, "Escribe cómo se resolvió").max(5000),
+  solucion_imagenes: z.array(z.string().regex(/^incidentes\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/, "Foto inválida")).max(3, "Máximo 3 fotos en la solución").optional(),
 });
 
 

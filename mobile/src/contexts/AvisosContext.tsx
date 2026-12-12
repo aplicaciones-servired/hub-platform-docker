@@ -15,11 +15,13 @@ export interface AvisoNuevo {
 }
 
 interface AvisosContextValue {
+  todos: AvisoNuevo[];                    // Todos los avisos recientes (Inicio los muestra en su lista)
+  actualizar: () => void;                 // Volver a pedirlos ya
   pendientes: AvisoNuevo[];               // Avisos que el punto todavía no ha visto (el más nuevo primero)
   marcarVisto: (ticketId: string) => void; // Se llama al entrar al detalle de ese ticket
 }
 
-const AvisosContext = createContext<AvisosContextValue>({ pendientes: [], marcarVisto: () => {} });
+const AvisosContext = createContext<AvisosContextValue>({ todos: [], actualizar: () => {}, pendientes: [], marcarVisto: () => {} });
 
 const CADA_MS = 15000;
 
@@ -97,7 +99,8 @@ export function AvisosProvider({ children }: { children: React.ReactNode }) {
             id: m.id,
             ticketId: m.metadata!.ticketId!,
             texto: m.content,
-            tipo: m.metadata?.tipo ?? "resuelto",
+            // Los avisos viejos no traen tipo: antes solo existían los de "resuelto" y "pasó a Desarrollo"
+            tipo: m.metadata?.tipo ?? (/escalado|Área de Desarrollo/i.test(m.content) ? "escalado" : "resuelto"),
             fecha: m.created_at,
           }));
         if (!primeraLista.current) primeraLista.current = lista;
@@ -157,7 +160,7 @@ export function AvisosProvider({ children }: { children: React.ReactNode }) {
     [clave]
   );
 
-  return <AvisosContext.Provider value={{ pendientes, marcarVisto }}>{children}</AvisosContext.Provider>;
+  return <AvisosContext.Provider value={{ todos: avisos, actualizar: revisar, pendientes, marcarVisto }}>{children}</AvisosContext.Provider>;
 }
 
 export function useAvisos() {

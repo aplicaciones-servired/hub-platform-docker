@@ -92,22 +92,34 @@ export const MAX_MENSAJES_PUNTO = 3;
 type MensajePublico = { lado: string; requiere_respuesta: boolean };
 
 /**
- * Turno del punto: solo escribe cuando el último mensaje del equipo pide respuesta,
- * y máximo 3 mensajes; después espera a que el equipo vuelva a escribir.
+ * Turno del punto: escribe cuando el equipo le pidió respuesta, máximo 3 mensajes por pedido.
+ * - Cuenta desde el ÚLTIMO mensaje del equipo que pidió respuesta.
+ * - Si después el equipo escribe algo normal (sin pedir respuesta) y el punto AÚN NO había
+ *   contestado, el pedido sigue abierto: antes se cerraba y el punto no podía enviar lo que escribía.
+ * - Si el punto ya contestó y el equipo le responde con un mensaje normal, el turno se cierra
+ *   (el equipo ya leyó la respuesta).
  * Recibe los mensajes que ve el punto (sin internos), en orden.
  */
 export function turnoDelPunto(mensajes: MensajePublico[]): { motivo: string | null; restantes: number } {
-  let ultimoDelEquipo = -1;
+  let ultimoPedido = -1;
   for (let i = mensajes.length - 1; i >= 0; i--) {
-    if (mensajes[i].lado === "equipo") {
-      ultimoDelEquipo = i;
+    if (mensajes[i].lado === "equipo" && mensajes[i].requiere_respuesta) {
+      ultimoPedido = i;
       break;
     }
   }
-  if (ultimoDelEquipo === -1 || !mensajes[ultimoDelEquipo].requiere_respuesta) {
+  if (ultimoPedido === -1) {
     return { motivo: "Podrás escribir cuando el técnico te pida un dato.", restantes: 0 };
   }
-  const enviados = mensajes.slice(ultimoDelEquipo + 1).filter((m) => m.lado === "punto").length;
+
+  const despues = mensajes.slice(ultimoPedido + 1);
+  const primeraRespuesta = despues.findIndex((m) => m.lado === "punto");
+  // El punto ya contestó y luego el equipo escribió algo normal: el equipo ya atendió la respuesta
+  if (primeraRespuesta !== -1 && despues.slice(primeraRespuesta).some((m) => m.lado === "equipo")) {
+    return { motivo: "Podrás escribir cuando el técnico te pida un dato.", restantes: 0 };
+  }
+
+  const enviados = despues.filter((m) => m.lado === "punto").length;
   const restantes = Math.max(0, MAX_MENSAJES_PUNTO - enviados);
   if (restantes === 0) {
     return {
@@ -229,7 +241,8 @@ export async function listarMensajes(req: Request, res: Response): Promise<void>
         interno: false,
         requiere_respuesta: false,
         texto: ticket.solucion,
-        imagenes: [],
+        // Las fotos que se adjuntaron al resolver
+        imagenes: ticket.solucion_imagenes ?? [],
         fecha: ticket.fecha_cierre ?? ticket.updated_at,
         editado: false,
       });

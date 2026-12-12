@@ -55,5 +55,7 @@ export interface UpdateIncidentInput {
   agente?: string;
   tecnico_id?: string | null;
   solucion?: string;
+  /** Fotos adjuntas al resolver (llaves de MinIO) */
+  solucion_imagenes?: string[] | null;
   imagen_url?: string | null;
 }
