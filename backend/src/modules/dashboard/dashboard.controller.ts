@@ -75,6 +75,15 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
       .from(users)
       .where(and(isNull(users.deleted_at), eq(users.estado, "activo")));
 
+    // Día del primer ticket (hora de Colombia), sin importar el filtro.
+    // Analítica lo usa para abrir con el rango "desde el primer ticket hasta hoy".
+    const [primero] = await db
+      .select({
+        dia: sql<string | null>`to_char(min((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota'), 'YYYY-MM-DD')`,
+      })
+      .from(incidents)
+      .where(isNull(incidents.deleted_at));
+
     res.json({
       totalIncidentes: result.totalIncidentes,
       abiertos: result.abiertos,
@@ -83,6 +92,7 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
       resueltos: result.resueltos,
       altaUrgencia: result.altaUrgencia,
       usuariosActivos: usuarioCount.total,
+      primerTicket: primero?.dia ?? null,
     });
   } catch (error) {
     logger.error("Get KPIs error", { error: (error as Error).message });

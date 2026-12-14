@@ -28,12 +28,15 @@ function ChartSkeleton() {
 }
 
 export default function AnalyticsPage() {
-  const [filter, setFilter] = useState<FilterPreset>("30d");
+  // Abre con todo el historial: Rango desde el primer ticket hasta hoy
+  const [filter, setFilter] = useState<FilterPreset>("custom");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const fetchIdRef = useRef(0);
   const [appliedRange, setAppliedRange] = useState<{ start: string; end: string } | null>(null);
+  // El rango de "todo el historial" (primer ticket → hoy), para volver a él al cancelar
+  const [rangoTodo, setRangoTodo] = useState<{ start: string; end: string } | null>(null);
   
   const [metrics, setMetrics] = useState<{ icon: LucideIcon; title: string; value: string; desc: string }[]>([]);
   const [areaData, setAreaData] = useState<AreaDataPoint[]>([]);
@@ -126,9 +129,28 @@ export default function AnalyticsPage() {
     }).finally(() => setChartsLoading(false));
   }, []);
 
+  // Al entrar: Rango desde el día del primer ticket hasta hoy (todo el historial).
+  // No se guarda el filtro: al salir de Analítica y volver, abre otra vez con todo.
   useEffect(() => {
-    const range = getDateRange("30d");
-    fetchData(range.start, range.end);
+    const hoy = getDateRange("today").end;
+    api
+      .get<{ primerTicket?: string | null }>("/dashboard/kpis")
+      .then((data) => {
+        const desde = data.primerTicket && data.primerTicket <= hoy ? data.primerTicket : hoy;
+        const todo = { start: desde, end: hoy };
+        setRangoTodo(todo);
+        setStartDate(todo.start);
+        setEndDate(todo.end);
+        setAppliedRange(todo);
+        setFilter("custom");
+        fetchData(todo.start, todo.end);
+      })
+      .catch(() => {
+        // Si no se pudo saber el primer ticket, abre como antes: últimos 30 días
+        const range = getDateRange("30d");
+        setFilter("30d");
+        fetchData(range.start, range.end);
+      });
   }, [fetchData]);
 
   const handleFilterChange = useCallback((newFilter: FilterPreset) => {
@@ -167,14 +189,20 @@ export default function AnalyticsPage() {
   }, [startDate, endDate, selectedAgente, fetchData]);
 
   const handleCancelRange = useCallback(() => {
-    const range = getDateRange("30d");
     setShowDatePicker(false);
+    // Si ya había un rango aplicado (por ejemplo, todo el historial), se queda ese
+    if (appliedRange) {
+      setFilter("custom");
+      setStartDate(appliedRange.start);
+      setEndDate(appliedRange.end);
+      return;
+    }
+    const range = getDateRange("30d");
     setFilter("30d");
-    setAppliedRange(null);
     setStartDate(range.start);
     setEndDate(range.end);
     fetchData(range.start, range.end, selectedAgente);
-  }, [selectedAgente, fetchData]);
+  }, [appliedRange, selectedAgente, fetchData]);
 
   const filterLabels: Record<FilterPreset, string> = {
     today: "Hoy",
@@ -184,8 +212,9 @@ export default function AnalyticsPage() {
     custom: "Rango personalizado",
   };
 
+  const esTodo = !!(appliedRange && rangoTodo && appliedRange.start === rangoTodo.start && appliedRange.end === rangoTodo.end);
   const subtitle = appliedRange
-    ? `Rango: ${formatDateRange(appliedRange.start, appliedRange.end)}`
+    ? `${esTodo ? "Todo el historial" : "Rango"}: ${formatDateRange(appliedRange.start, appliedRange.end)}`
     : `Resumen de soporte corporativo — ${filterLabels[filter]}.`;
 
   return (
