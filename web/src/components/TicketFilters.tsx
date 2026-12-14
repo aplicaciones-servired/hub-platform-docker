@@ -182,10 +182,10 @@ export default function TicketFilters({
           onChange={(e) => onDateChange(e.target.value)}
           className={selectClass}
         >
+          <option value="all">Todo el historial</option>
           <option value="30d">Últimos 30 días</option>
           <option value="7d">Últimos 7 días</option>
           <option value="today">Hoy</option>
-          <option value="all">Todos</option>
         </select>
         <ChevronDown
           size={14}

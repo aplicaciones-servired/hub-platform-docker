@@ -6,7 +6,6 @@ import TicketSummaryCards from "@/components/TicketSummaryCards";
 import TicketsTable from "@/components/TicketsTable";
 import UserManagement from "@/components/UserManagement";
 import { api } from "@/lib/api";
-import { getDateRange } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Incident } from "@hub/shared/types/incident";
 import type { KpiResponse } from "@hub/shared/types/api";
@@ -21,10 +20,9 @@ export default function DashboardPage() {
   const [incidentsError, setIncidentsError] = useState(false);
 
   useEffect(() => {
-    // Mismo período y mismos números que la página Tickets al abrirla (últimos 30 días)
-    const { start, end } = getDateRange("30d");
+    // Todo el historial, igual que la página Tickets al abrirla: el total real, sin ventana de días
     api
-      .get<KpiResponse>(`/dashboard/kpis?start=${start}&end=${end}`)
+      .get<KpiResponse>("/dashboard/kpis")
       .then(setKpis)
       .catch(() => setKpiError(true));
     api
@@ -61,9 +59,9 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {/* Tarjetas: las mismas de Tickets, con el mismo período (últimos 30 días) para que coincidan */}
+      {/* Tarjetas: las mismas de Tickets, con el mismo período (todo el historial) para que coincidan */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-gray-500 dark:text-gray-400 font-inter">Tickets de los últimos 30 días</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 font-inter">Todos los tickets (todo el historial)</p>
         {user?.rol === "admin" && kpis && (
           <span className="flex items-center gap-1.5 text-xs font-semibold text-[#25207E] dark:text-indigo-300 font-inter">
             <Users size={14} />

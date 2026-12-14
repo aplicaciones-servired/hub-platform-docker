@@ -49,11 +49,11 @@ export default function TicketsPage() {
   // Si el detalle se abrió desde Acciones, la flecha "volver" reabre las Acciones de ese ticket
   const [detalleDesdeAcciones, setDetalleDesdeAcciones] = useState(false);
   const [reabrirAccionesDe, setReabrirAccionesDe] = useState<string | null>(null);
-  // Mis Tickets empieza en "Todos" (lo pendiente, sea viejo o nuevo);
-  // Gestión de Tickets empieza en "Últimos 30 días"
-  const [dateFilter, setDateFilter] = useState(isTechnicianQueue ? "all" : "30d");
+  // Tickets y Mis Tickets empiezan en "Todo el historial": el total real, que no sube ni baja
+  // solo con el paso de los días (con "Últimos 30 días" los tickets viejos iban saliendo de la cuenta)
+  const [dateFilter, setDateFilter] = useState("all");
   useEffect(() => {
-    setDateFilter(isTechnicianQueue ? "all" : "30d");
+    setDateFilter("all");
   }, [isTechnicianQueue]);
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
