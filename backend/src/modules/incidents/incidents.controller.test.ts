@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Request, Response } from "express";
-import { createIncident, getIncident, getTechnicians, updateIncident, deleteIncident, reabrirIncident } from "./incidents.controller";
+import { createIncident, getIncident, getTechnicians, updateIncident, reabrirIncident } from "./incidents.controller";
 import { db } from "../../db";
 import { incidents } from "../../db/schema";
 
@@ -496,51 +496,6 @@ describe("Incidents Controller", () => {
         asignado_por_id: "admin-1",
         tipo: "asignacion",
       }));
-    });
-  });
-
-  describe("deleteIncident", () => {
-    it("should soft delete incident successfully", async () => {
-      const updateChain = {
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            returning: vi.fn().mockResolvedValue([{
-              id: "incident-id",
-              deleted_at: new Date(),
-            }]),
-          }),
-        }),
-      };
-      (db.update as ReturnType<typeof vi.fn>).mockReturnValue(updateChain);
-
-      req.params = { id: "incident-id" };
-
-      await deleteIncident(req as Request, res as Response);
-
-      expect(jsonMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: "Incidente eliminado",
-          id: "incident-id",
-        })
-      );
-    });
-
-    it("should return 404 if incident not found", async () => {
-      const updateChain = {
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            returning: vi.fn().mockResolvedValue([]),
-          }),
-        }),
-      };
-      (db.update as ReturnType<typeof vi.fn>).mockReturnValue(updateChain);
-
-      req.params = { id: "incident-id" };
-
-      await deleteIncident(req as Request, res as Response);
-
-      expect(statusMock).toHaveBeenCalledWith(404);
-      expect(jsonMock).toHaveBeenCalledWith({ error: "Incidente no encontrado" });
     });
   });
 

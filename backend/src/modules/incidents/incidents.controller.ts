@@ -1124,30 +1124,7 @@ export async function markSeen(
   }
 }
 
-export async function deleteIncident(
-  req: Request,
-  res: Response
-): Promise<void> {
-  try {
-    const { id } = req.params as { id: string };
-
-    const [deleted] = await db
-      .update(incidents)
-      .set({ deleted_at: new Date() })
-      .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
-      .returning();
-
-    if (!deleted) {
-      res.status(404).json({ error: "Incidente no encontrado" });
-      return;
-    }
-
-    res.json({ message: "Incidente eliminado", id: deleted.id });
-  } catch (error) {
-    logger.error("Delete incident error", { error: (error as Error).message });
-    res.status(500).json({ error: "Error al eliminar el incidente" });
-  }
-}export async function updateComment(
+export async function updateComment(
   req: Request,
   res: Response
 ): Promise<void> {

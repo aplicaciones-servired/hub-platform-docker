@@ -11,7 +11,6 @@ import {
   getAgentes,
   getTechnicians,
   getDesarrolladores,
-  deleteIncident,
   exportIncidents,
   unreadCount,
   markSeen,
@@ -65,7 +64,7 @@ router.patch("/mark-seen", adminOnly, markSeen);
 router.get("/", validate(listIncidentsQuerySchema), listIncidents);
 router.get("/:id", validate({ params: uuidParamsSchema }), getIncident);
 router.patch("/:id", adminOnly, validate({ body: updateIncidentSchema, params: uuidParamsSchema }), updateIncident);
-router.delete("/:id", adminOnly, validate({ params: uuidParamsSchema }), deleteIncident);
+// Los tickets no se borran: no hay ruta para borrarlos (ni admin ni técnico)
 // Chat de seguimiento
 router.get("/:id/mensajes", validate({ params: uuidParamsSchema }), listarMensajes);
 router.post("/:id/mensajes", validate({ body: mensajeSchema, params: uuidParamsSchema }), enviarMensaje);
