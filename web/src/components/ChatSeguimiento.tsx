@@ -279,28 +279,36 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
           )}
 
           <div className="flex flex-wrap gap-2">
+            {/* Por defecto el mensaje es para el punto e informativo. Cada botón se marca o desmarca:
+                gris = apagado, naranja = activado. El nombre no cambia. */}
             <button
+              type="button"
+              aria-pressed={interno}
+              title="Si está activado, el punto no ve el mensaje: solo el equipo"
               onClick={() => setInterno(!interno)}
               className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border ${
                 interno
-                  ? "bg-[#FEF9C3] border-[#FDE68A] text-gray-800"
-                  : "bg-white border-gray-200 text-gray-500"
+                  ? "bg-orange-50 border-orange-300 text-orange-700 dark:bg-orange-950/40 dark:border-orange-700 dark:text-orange-300"
+                  : "bg-white border-gray-200 text-gray-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-400"
               }`}
             >
               <Lock size={12} />
-              {interno ? "Nota interna: el punto no la ve" : "Mensaje para el punto"}
+              Nota interna
             </button>
             {!interno && (
               <button
+                type="button"
+                aria-pressed={pedirRespuesta}
+                title="Si está activado, el punto recibe un aviso y puede responder (hasta 3 mensajes)"
                 onClick={() => setPedirRespuesta(!pedirRespuesta)}
                 className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border ${
                   pedirRespuesta
-                    ? "bg-orange-50 border-orange-300 text-orange-700"
-                    : "bg-white border-gray-200 text-gray-500"
+                    ? "bg-orange-50 border-orange-300 text-orange-700 dark:bg-orange-950/40 dark:border-orange-700 dark:text-orange-300"
+                    : "bg-white border-gray-200 text-gray-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-400"
                 }`}
               >
                 <HelpCircle size={12} />
-                {pedirRespuesta ? "Pide respuesta al punto" : "Informativo: el punto solo lee"}
+                Pedir respuesta al punto
               </button>
             )}
           </div>
@@ -358,4 +366,4 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
       )}
     </div>
   );
-}
+}
