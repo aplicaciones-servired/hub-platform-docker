@@ -15,19 +15,21 @@ describe("Color Constants", () => {
 
   describe("ESTADO_LABELS", () => {
     it("should have correct labels for all states", () => {
+      expect(ESTADO_LABELS.abierto).toBe("Abierto");
       expect(ESTADO_LABELS.pendiente).toBe("Pendiente");
       expect(ESTADO_LABELS.en_proceso).toBe("En Proceso");
       expect(ESTADO_LABELS.resuelto).toBe("Resuelto");
     });
 
-    it("should have exactly 3 states", () => {
-      expect(Object.keys(ESTADO_LABELS)).toHaveLength(3);
+    it("should have exactly 4 states", () => {
+      expect(Object.keys(ESTADO_LABELS)).toHaveLength(4);
     });
   });
 
   describe("ESTADO_COLORS", () => {
     it("should have correct colors for all states", () => {
-      expect(ESTADO_COLORS.pendiente).toBe("#3B82F6");
+      expect(ESTADO_COLORS.abierto).toBe("#3B82F6");
+      expect(ESTADO_COLORS.pendiente).toBe("#8B5CF6");
       expect(ESTADO_COLORS.en_proceso).toBe("#F59E0B");
       expect(ESTADO_COLORS.resuelto).toBe("#22C55E");
     });
@@ -59,4 +61,4 @@ describe("Color Constants", () => {
       });
     });
   });
-});
+});

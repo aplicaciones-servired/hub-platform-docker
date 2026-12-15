@@ -2,7 +2,7 @@ export interface AuthUser {
   id: string;
   documento: string;
   nombre: string;
-  rol: "user" | "asesor" | "admin" | "tecnico";
+  rol: "user" | "asesor" | "admin" | "tecnico" | "desarrollador";
 }
 
 export interface LoginInput {

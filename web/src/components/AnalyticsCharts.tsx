@@ -16,6 +16,7 @@ import {
   Bar,
 } from "recharts";
 import { useTheme } from "@/contexts/ThemeContext";
+import { esDeDesarrollo } from "@/lib/responsable";
 
 export interface AreaDataPoint {
   name: string;
@@ -31,6 +32,7 @@ export interface DonutDataPoint {
 
 export interface StatusBarDataPoint {
   name: string;
+  abiertos: number;
   pendientes: number;
   enProceso: number;
   resueltos: number;
@@ -275,8 +277,9 @@ export const StatusBarChart = memo(function StatusBarChart({ data }: StatusBarCh
             color: tooltipColor,
           }}
         />
-        <Bar dataKey="pendientes" name="Pendientes" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={60} />
+        <Bar dataKey="abiertos" name="Abiertos" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={60} />
         <Bar dataKey="enProceso" name="En Proceso" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={60} />
+        <Bar dataKey="pendientes" name="Pendientes" fill="#8B5CF6" radius={[4, 4, 0, 0]} maxBarSize={60} />
         <Bar dataKey="resueltos" name="Resueltos" fill="#22C55E" radius={[4, 4, 0, 0]} maxBarSize={60} />
       </BarChart>
     </ResponsiveContainer>
@@ -352,6 +355,10 @@ export const TecnicoPieChart = memo(function TecnicoPieChart({ data }: TecnicoPi
   const tooltipColor = theme === "dark" ? "#e2e8f0" : undefined;
 
   const colors = ["#25207E", "#3B348B", "#1E40AF", "#2563EB", "#3B82F6", "#0EA5E9", "#60A5FA", "#93C5FD"];
+  // Desarrolladores en tonos naranja (como en el Excel); técnicos en azules
+  const naranjas = ["#EA580C", "#F97316", "#FB923C", "#C2410C", "#FDBA74"];
+  const colorDe = (name: string, i: number) =>
+    esDeDesarrollo(name) ? naranjas[i % naranjas.length] : colors[i % colors.length];
   const total = safeData.reduce((s, d) => s + d.value, 0);
 
   return (
@@ -367,10 +374,11 @@ export const TecnicoPieChart = memo(function TecnicoPieChart({ data }: TecnicoPi
             paddingAngle={3}
             dataKey="value"
             strokeWidth={0}
-            label={({ name, value }) => `${name}: ${value}`}
+            // Solo el número junto a cada parte: los nombres largos se cortaban; el nombre está en la lista de abajo
+            label={({ value }) => `${value}`}
           >
             {safeData.map((entry, index) => (
-              <Cell key={index} fill={colors[index % colors.length]} />
+              <Cell key={index} fill={colorDe(entry.name, index)} />
             ))}
           </Pie>
           <Tooltip
@@ -389,8 +397,8 @@ export const TecnicoPieChart = memo(function TecnicoPieChart({ data }: TecnicoPi
             const pct = total > 0 ? Math.round((entry.value / total) * 100) : 0;
             return (
               <div key={entry.name} className="flex items-center gap-1.5">
-                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
-                <span className="text-[11px] truncate font-inter text-gray-500 dark:text-gray-400 flex-1">
+                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: colorDe(entry.name, i) }} />
+                <span className={`text-[11px] truncate font-inter flex-1 ${esDeDesarrollo(entry.name) ? "text-orange-600 font-semibold" : "text-gray-500 dark:text-gray-400"}`}>
                   {entry.name}
                 </span>
                 <span className="text-[11px] shrink-0 font-inter text-gray-300">
@@ -403,4 +411,4 @@ export const TecnicoPieChart = memo(function TecnicoPieChart({ data }: TecnicoPi
       </div>
     </div>
   );
-});
+});

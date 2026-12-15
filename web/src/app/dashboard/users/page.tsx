@@ -28,7 +28,7 @@ interface UsersResponse {
   page: number;
   limit: number;
   totalPages: number;
-  counts: { total: number; admin: number; user: number; tecnico: number; asesor: number };
+  counts: { total: number; admin: number; user: number; tecnico: number; asesor: number; desarrollador: number };
 }
 
 export default function UsersPage() {
@@ -38,7 +38,7 @@ export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const { modal, showAlert, showConfirm, closeModal } = useModal();
   const [users, setUsers] = useState<ApiUser[]>([]);
-  const [counts, setCounts] = useState({ total: 0, admin: 0, user: 0, tecnico: 0, asesor: 0 });
+  const [counts, setCounts] = useState({ total: 0, admin: 0, user: 0, tecnico: 0, asesor: 0, desarrollador: 0 });
   const [serverTotal, setServerTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);

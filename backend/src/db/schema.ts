@@ -12,10 +12,11 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-export const rolEnum = pgEnum("rol", ["user", "asesor", "admin", "tecnico"]);
+export const rolEnum = pgEnum("rol", ["user", "asesor", "admin", "tecnico","desarrollador"]);
 export const userEstadoEnum = pgEnum("user_estado", ["activo", "bloqueado"]);
 export const urgenciaEnum = pgEnum("urgencia", ["baja", "media", "alta"]);
 export const estadoEnum = pgEnum("estado", [
+  "abierto",
   "pendiente",
   "en_proceso",
   "resuelto",
@@ -66,10 +67,16 @@ export const incidents = pgTable(
     reportante_cedula: varchar("reportante_cedula", { length: 20 }),
     imagenes: text("imagenes").array(),
     urgencia: urgenciaEnum("urgencia").notNull().default("media"),
-    estado: estadoEnum("estado").notNull().default("pendiente"),
+    estado: estadoEnum("estado").notNull().default("abierto"),
     agente: varchar("agente", { length: 100 }),
     tecnico_id: uuid("tecnico_id").references(() => users.id, { onDelete: "set null" }),
+        // Área de Desarrollo (fase 2C)
+    en_area_desarrollo: boolean("en_area_desarrollo").notNull().default(false),
+    devuelto_desarrollo: boolean("devuelto_desarrollo").notNull().default(false),
+    atendido_por_id: uuid("atendido_por_id").references(() => users.id, { onDelete: "set null" }),
     solucion: text("solucion"),
+    // Fotos adjuntas al resolver (llaves de MinIO); se ven en el seguimiento con la solución
+    solucion_imagenes: text("solucion_imagenes").array(),
     imagen_url: varchar("imagen_url", { length: 500 }),
     cerrado_por: uuid("cerrado_por").references(() => users.id, { onDelete: "set null" }),
     fecha_cierre: timestamp("fecha_cierre"),
@@ -121,11 +128,40 @@ export const incidentComments = pgTable(
     texto: text("texto").notNull(),
     fecha: timestamp("fecha").defaultNow().notNull(),
     edited_at: timestamp("edited_at"),
+        // Chat de seguimiento (fase 2B)
+    autor_id: uuid("autor_id").references(() => users.id),
+    tipo: varchar("tipo", { length: 20 }).notNull().default("mensaje"),
+    interno: boolean("interno").notNull().default(false),
+    requiere_respuesta: boolean("requiere_respuesta").notNull().default(false),
+    imagenes: text("imagenes").array(),
   },
   (table) => [index("incident_comments_incident_id_idx").on(table.incident_id)]
 );
 
 
+// Historial de asignaciones: quién tuvo cada ticket, quién se lo pasó y por qué.
+// tipo: "asignacion" | "escalamiento" | "desasignacion"
+// asignado_por_id vacío = desconocido (tickets viejos, antes de este historial)
+export const incidentAsignaciones = pgTable(
+  "incident_asignaciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    incident_id: uuid("incident_id")
+      .references(() => incidents.id, { onDelete: "cascade" })
+      .notNull(),
+    de_usuario_id: uuid("de_usuario_id").references(() => users.id),
+    a_usuario_id: uuid("a_usuario_id").references(() => users.id),
+    asignado_por_id: uuid("asignado_por_id").references(() => users.id),
+    tipo: varchar("tipo", { length: 20 }).notNull(),
+    motivo: text("motivo"),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("incident_asignaciones_incident_id_idx").on(table.incident_id),
+    index("incident_asignaciones_de_usuario_idx").on(table.de_usuario_id),
+    index("incident_asignaciones_a_usuario_idx").on(table.a_usuario_id),
+  ]
+);
 
 export const puntosVenta = pgTable(
   "puntos_venta",

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
 import { logger } from "@/lib/logger";
-import { CATEGORIAS } from "@/lib/categorias"; 
+import { CATEGORIAS, GRUPOS } from "@/lib/categorias"; 
 
 interface CreateTicketModalProps {
   onClose: () => void;
@@ -236,8 +236,13 @@ export default function CreateTicketModal({ onClose, onCreated, showAlert }: Cre
               className={`w-full h-11 px-3.5 rounded-lg border ${ticketErrors.categoria ? "border-red-500" : "border-gray-300 dark:border-gray-600"} bg-[#F9FAFB] dark:bg-gray-800 text-sm font-inter outline-none`}
             >
               <option value="">Selecciona un tipo</option>
-              {CATEGORIAS.map(c => (
-                <option key={c.codigo} value={c.codigo}>{c.label}</option>
+              {/* Separados por grupo: Equipos o instalaciones, Infraestructura, Programas */}
+              {GRUPOS.map((g) => (
+                <optgroup key={g.id} label={g.label}>
+                  {CATEGORIAS.filter((c) => c.grupo === g.id).map((c) => (
+                    <option key={c.codigo} value={c.codigo}>{c.label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             {ticketErrors.categoria && <p className="text-xs text-red-500 mt-1 font-inter">{ticketErrors.categoria}</p>}
@@ -307,4 +312,4 @@ export default function CreateTicketModal({ onClose, onCreated, showAlert }: Cre
       </div>
     </div>
   );
-}
+}

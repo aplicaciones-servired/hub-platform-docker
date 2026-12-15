@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProviderWrapper } from "../src/components/SafeAreaProviderWrapper";
 import { AuthProvider } from "../src/contexts/AuthContext";
+import { AvisosProvider } from "../src/contexts/AvisosContext";
 import { ConnectivityProvider } from "../src/contexts/ConnectivityContext";
 import { OfflineBanner } from "../src/components/OfflineBanner";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
@@ -48,6 +49,7 @@ export default function RootLayout() {
         <SafeAreaProviderWrapper>
           <ConnectivityProvider>
             <AuthProvider>
+              <AvisosProvider>
               <StatusBar style="dark" />
               <OfflineBanner />
               <Stack screenOptions={{ headerShown: false }}>
@@ -58,6 +60,7 @@ export default function RootLayout() {
                 <Stack.Screen name="exito" />
                 <Stack.Screen name="incidente/[id]" />
               </Stack>
+              </AvisosProvider>
             </AuthProvider>
           </ConnectivityProvider>
         </SafeAreaProviderWrapper>

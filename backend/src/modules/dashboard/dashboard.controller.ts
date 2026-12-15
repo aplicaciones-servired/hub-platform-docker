@@ -55,6 +55,8 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
     const [result] = await db
       .select({
         totalIncidentes: sql<number>`count(*)`.mapWith(Number),
+        abiertos:
+          sql<number>`count(*) filter (where ${incidents.estado} = 'abierto')`.mapWith(Number),
         pendientes:
           sql<number>`count(*) filter (where ${incidents.estado} = 'pendiente')`.mapWith(Number),
         enProceso:
@@ -67,18 +69,30 @@ export async function getKpis(req: Request, res: Response): Promise<void> {
       .from(incidents)
       .where(whereClause);
 
+    // Usuarios activos de verdad (los desactivados no cuentan)
     const [usuarioCount] = await db
       .select({ total: sql<number>`count(*)`.mapWith(Number) })
       .from(users)
-      .where(isNull(users.deleted_at));
+      .where(and(isNull(users.deleted_at), eq(users.estado, "activo")));
+
+    // Día del primer ticket (hora de Colombia), sin importar el filtro.
+    // Analítica lo usa para abrir con el rango "desde el primer ticket hasta hoy".
+    const [primero] = await db
+      .select({
+        dia: sql<string | null>`to_char(min((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota'), 'YYYY-MM-DD')`,
+      })
+      .from(incidents)
+      .where(isNull(incidents.deleted_at));
 
     res.json({
       totalIncidentes: result.totalIncidentes,
+      abiertos: result.abiertos,
       pendientes: result.pendientes,
       enProceso: result.enProceso,
       resueltos: result.resueltos,
       altaUrgencia: result.altaUrgencia,
       usuariosActivos: usuarioCount.total,
+      primerTicket: primero?.dia ?? null,
     });
   } catch (error) {
     logger.error("Get KPIs error", { error: (error as Error).message });
@@ -99,6 +113,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     const [todayStats] = await db
       .select({
         nuevos: sql<number>`count(*)`.mapWith(Number),
+        abiertos: sql<number>`count(*) filter (where ${incidents.estado} = 'abierto')`.mapWith(Number),
         pendientes: sql<number>`count(*) filter (where ${incidents.estado} = 'pendiente')`.mapWith(Number),
         enProceso: sql<number>`count(*) filter (where ${incidents.estado} = 'en_proceso')`.mapWith(Number),
         resueltos: sql<number>`count(*) filter (where ${incidents.estado} = 'resuelto')`.mapWith(Number),
@@ -112,6 +127,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     const [totalStats] = await db
       .select({
         total: sql<number>`count(*)`.mapWith(Number),
+        abiertos: sql<number>`count(*) filter (where ${incidents.estado} = 'abierto')`.mapWith(Number),
         pendientes: sql<number>`count(*) filter (where ${incidents.estado} = 'pendiente')`.mapWith(Number),
         enProceso: sql<number>`count(*) filter (where ${incidents.estado} = 'en_proceso')`.mapWith(Number),
         resueltos: sql<number>`count(*) filter (where ${incidents.estado} = 'resuelto')`.mapWith(Number),
@@ -186,13 +202,13 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     
     const dailyCounts = await db
       .select({
-        date: sql<string>`DATE(${incidents.created_at} AT TIME ZONE 'America/Bogota')`.mapWith(String),
+        date: sql<string>`DATE((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`.mapWith(String),
         count: sql<number>`count(*)`.mapWith(Number),
       })
       .from(incidents)
       .where(and(gte(incidents.created_at, sevenDaysAgo), isNull(incidents.deleted_at)))
-      .groupBy(sql`DATE(${incidents.created_at} AT TIME ZONE 'America/Bogota')`)
-      .orderBy(sql`DATE(${incidents.created_at} AT TIME ZONE 'America/Bogota')`);
+      .groupBy(sql`DATE((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`)
+      .orderBy(sql`DATE((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`);
     
     // Crear mapa de resultados
     const countMap = new Map(dailyCounts.map(d => [d.date, d.count]));
@@ -219,6 +235,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
     res.json({
       hoy: {
         nuevos: todayStats.nuevos,
+        abiertos: todayStats.abiertos,
         pendientes: todayStats.pendientes,
         enProceso: todayStats.enProceso,
         resueltos: todayStats.resueltos,
@@ -228,6 +245,7 @@ export async function getSummary(_req: Request, res: Response): Promise<void> {
       },
       total: {
         incidentes: totalStats.total,
+        abiertos: totalStats.abiertos,
         pendientes: totalStats.pendientes,
         enProceso: totalStats.enProceso,
         resueltos: totalStats.resueltos,

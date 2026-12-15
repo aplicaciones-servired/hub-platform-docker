@@ -1,5 +1,5 @@
 "use client";
-
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -10,11 +10,13 @@ import {
   Ticket,
   Monitor,
   Settings,
+  ClipboardList,
   LogOut,
 } from "lucide-react";
 import { COMPANY_LOGO, COMPANY_NAME } from "@/lib/brand";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSearchParams } from "next/navigation";
+import { api } from "@/lib/api";
 
 interface NavItem {
   icon: typeof LayoutDashboard;
@@ -31,18 +33,47 @@ const NAV_ITEMS: NavItem[] = [
   { icon: Settings, label: "Configuración", path: "/dashboard/settings" },
 ];
 
+// Pantallas que solo ve el administrador
+export const SOLO_ADMIN = ["/dashboard/analytics", "/dashboard/users"];
+
 interface SidebarProps {
   onLogout: () => void;
 }
-
-export default function Sidebar({ onLogout }: SidebarProps) {
+  export default function Sidebar({ onLogout }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  // "Mis Tickets": el técnico lo ve además de todo lo demás;
+  // el desarrollador SOLO ve "Mis Tickets". El admin ve todo en "Tickets"
+  const MIS_TICKETS: NavItem = {
+    icon: ClipboardList,
+    label: user?.rol === "desarrollador" ? "Tickets de Desarrollo" : "Mis Tickets",
+    path: "/dashboard/tickets?view=technicians",
+  };
   const navItems =
-    user?.rol === "admin" || user?.rol === "tecnico"
-      ? [...NAV_ITEMS, { icon: Ticket, label: "Tickets técnicos", path: "/dashboard/tickets?view=technicians" }]
-      : NAV_ITEMS;
+    user?.rol === "desarrollador"
+      ? [MIS_TICKETS]
+      : user?.rol === "tecnico"
+        ? // El técnico no ve Analítica ni Gestión de Usuarios (solo el admin)
+          [...NAV_ITEMS.filter((item) => !SOLO_ADMIN.includes(item.path)), MIS_TICKETS]
+        : NAV_ITEMS;
+
+  // Número al lado de "Mis Tickets": abiertos + pendientes + en proceso asignados al técnico
+  const [misPendientes, setMisPendientes] = useState(0);
+  useEffect(() => {
+    if (user?.rol !== "tecnico" && user?.rol !== "desarrollador") return;
+    const contar = () =>
+      Promise.all([
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=abierto&limit=1"),
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=pendiente&limit=1"),
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=en_proceso&limit=1"),
+      ])
+        .then(([a, p, e]) => setMisPendientes((a.total || 0) + (p.total || 0) + (e.total || 0)))
+        .catch(() => {});
+    contar();
+    const id = setInterval(contar, 60000);
+    return () => clearInterval(id);
+  }, [user?.rol, pathname, searchParams]);
 
   const initials = user?.nombre
     ? user.nombre
@@ -67,9 +98,11 @@ export default function Sidebar({ onLogout }: SidebarProps) {
               height={24}
               className="w-auto h-[24px] shrink-0"
             />
+            {user?.rol !== "desarrollador" && (
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300 font-inter whitespace-nowrap">
               Admin Dashboard
             </span>
+            )}
           </div>
         </div>
 
@@ -98,6 +131,14 @@ export default function Sidebar({ onLogout }: SidebarProps) {
                   strokeWidth={isActive ? 2.5 : 2}
                 />
                 <span className="truncate">{item.label}</span>
+                {item.path.includes("?view=technicians") && misPendientes > 0 && (
+                  <span
+                    className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-[#25207E] text-white text-[11px] font-semibold flex items-center justify-center"
+                    aria-label={`${misPendientes} tickets pendientes o en proceso`}
+                  >
+                    {misPendientes > 99 ? "99+" : misPendientes}
+                  </span>
+                )}
               </Link>
             );
           })}

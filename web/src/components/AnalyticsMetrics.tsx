@@ -15,7 +15,7 @@ interface AnalyticsMetricsProps {
 
 export default function AnalyticsMetrics({ metrics }: AnalyticsMetricsProps) {
   return (
-    <div className="grid grid-cols-4 gap-4 mb-7">
+    <div className="grid grid-cols-5 gap-4 mb-7">
       {(Array.isArray(metrics) ? metrics : []).map((metric) => (
         <div
           key={metric.title}

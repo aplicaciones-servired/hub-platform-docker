@@ -1,5 +1,5 @@
 export type IncidentUrgency = "baja" | "media" | "alta";
-export type IncidentStatus = "pendiente" | "en_proceso" | "resuelto";
+export type IncidentStatus = "abierto" | "pendiente" | "en_proceso" | "resuelto";
 
 export interface Incident {
   id: string;
@@ -17,6 +17,12 @@ export interface Incident {
   estado: IncidentStatus;
   agente: string | null;
   tecnico_id?: string | null;
+    en_area_desarrollo?: boolean;
+  devuelto_desarrollo?: boolean;
+  atendido_por_id?: string | null;
+    atendido_por_nombre?: string | null;
+  // Técnico que lo mandó al Área de Desarrollo (sale preseleccionado al devolver)
+  tecnico_envio_id?: string | null;
   solucion: string | null;
   imagen_url: string | null;
   cerrado_por: string | null;
@@ -49,5 +55,7 @@ export interface UpdateIncidentInput {
   agente?: string;
   tecnico_id?: string | null;
   solucion?: string;
+  /** Fotos adjuntas al resolver (llaves de MinIO) */
+  solucion_imagenes?: string[] | null;
   imagen_url?: string | null;
 }

@@ -1,16 +1,61 @@
 import { z } from "zod";
 
 // Tipos de incidente válidos. Deben coincidir con los códigos de
-// mobile/src/constants/categorias.ts
+// mobile/src/constants/categorias.ts y web/src/lib/categorias.ts
+// Los códigos NO se cambian nunca (están guardados en los tickets); el grupo sí se puede mover.
 export const CATEGORIAS_INCIDENTE = [
+  // Programas
   "aplicativos",
   "bloqueo_usuario",
-  "internet_vpn",
-  "impresoras_pda",
-  "baterias",
-  "energia",
   "otro",
+  // Equipos o instalaciones
+  "instalacion_equipo",
+  "cambio_hardware",
+  "traslado_corresponsal",
+  "danos_fisicos",
+  "mantenimiento_preventivo",
+  "impresoras_pda",
+  "otro_fisico",
+  // Infraestructura
+  "internet_vpn",
+  "problemas_red",
+  "problemas_comunicacion",
+  "soporte_telecomunicaciones",
+  "energia",
+  "baterias",
+  "mto_radios_cctv",
+  "entrega_videos_cctv",
+  "revision_grabacion",
+  "otro_infraestructura",
 ] as const;
+
+
+// Tipos de cada grupo, para filtrar en el panel por grupo completo
+// (tecnologico = Programas, fisico = Equipos o instalaciones)
+export const GRUPOS_CATEGORIA = {
+  tecnologico: ["aplicativos", "bloqueo_usuario", "otro"],
+  fisico: [
+    "instalacion_equipo",
+    "cambio_hardware",
+    "traslado_corresponsal",
+    "danos_fisicos",
+    "mantenimiento_preventivo",
+    "impresoras_pda",
+    "otro_fisico",
+  ],
+  infraestructura: [
+    "internet_vpn",
+    "problemas_red",
+    "problemas_comunicacion",
+    "soporte_telecomunicaciones",
+    "energia",
+    "baterias",
+    "mto_radios_cctv",
+    "entrega_videos_cctv",
+    "revision_grabacion",
+    "otro_infraestructura",
+  ],
+} as const;
 
 export const uuidParamsSchema = z.object({ id: z.string().uuid("ID inválido") });
 
@@ -36,6 +81,8 @@ export const updateIncidentSchema = z.object({
   agente: z.string().min(1, "El técnico no puede estar vacío").max(100).optional(),
   tecnico_id: z.string().uuid().nullable().optional(),
   solucion: z.string().max(5000).optional(),
+  // Fotos de la solución (máximo 3), se mandan al resolver
+  solucion_imagenes: z.array(z.string().regex(/^incidentes\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/, "Foto inválida")).max(3, "Máximo 3 fotos en la solución").optional(),
   imagen_url: z
     .string()
     .max(500)
@@ -51,6 +98,62 @@ export const commentSchema = z.object({
   texto: z.string().min(1, "El comentario es requerido").max(5000),
 });
 
+
+// Chat de seguimiento: un mensaje puede tener texto, fotos (máximo 3) o ambos
+export const mensajeSchema = z.object({
+  texto: z.string().trim().max(5000, "El mensaje no puede superar 5000 caracteres").optional().default(""),
+  imagenes: z
+    .array(z.string().regex(/^incidentes\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/, "Foto inválida"))
+    .max(3, "Máximo 3 fotos por mensaje")
+    .optional(),
+  interno: z.boolean().optional().default(false),
+  requiere_respuesta: z.boolean().optional().default(false),
+});
+
+// Área de Desarrollo: motivo al enviar o devolver un ticket
+export const motivoDesarrolloSchema = z.object({
+  motivo: z.string().trim().min(3, "Escribe el motivo").max(1000),
+});
+
+// Área de Desarrollo: al devolver se elige el técnico que lo recibe
+export const devolverDesarrolloSchema = motivoDesarrolloSchema.extend({
+  tecnico_id: z.string().uuid("Elige el técnico que recibe el ticket"),
+});
+
+// Área de Desarrollo: cómo se resolvió
+export const solucionDesarrolloSchema = z.object({
+  solucion: z.string().trim().min(3, "Escribe cómo se resolvió").max(5000),
+  solucion_imagenes: z.array(z.string().regex(/^incidentes\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/, "Foto inválida")).max(3, "Máximo 3 fotos en la solución").optional(),
+});
+
+
+// Filtros de la tabla de tickets. Los usan la lista y la exportación a Excel,
+// así el Excel siempre trae lo mismo que se ve en pantalla.
+const filtrosTickets = {
+  search: z.string().max(100).optional(),
+  assignedOnly: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
+  estado: z.enum(["abierto", "pendiente", "en_proceso", "resuelto"]).optional(),
+  categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
+  grupo: z.enum(["fisico", "tecnologico", "infraestructura"]).optional(),
+  // "sin_asignar", "area_desarrollo", "devueltos" o el id de un técnico
+  asignado: z
+    .union([z.literal("sin_asignar"), z.literal("area_desarrollo"), z.literal("devueltos"), z.string().uuid()])
+    .optional(),
+  // Tickets que tomó un desarrollador en particular (filtro del admin)
+  desarrollador: z.string().uuid().optional(),
+  // Área de Desarrollo: solo los que ningún desarrollador ha tomado
+  sueltos: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
+  start: z
+    .string()
+    .optional()
+    .refine((val) => !val || !isNaN(Date.parse(val)), "start debe ser una fecha válida"),
+  end: z
+    .string()
+    .optional()
+    .refine((val) => !val || !isNaN(Date.parse(val)), "end debe ser una fecha válida"),
+};
+
+
 export const listIncidentsQuerySchema = {
   query: z.object({
     page: z
@@ -65,19 +168,8 @@ export const listIncidentsQuerySchema = {
       .default("20")
       .transform(Number)
       .pipe(z.number().int().min(1).max(100)),
-    search: z.string().max(100).optional(),
-    assignedOnly: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
-    estado: z.enum(["pendiente", "en_proceso", "resuelto"]).optional(),
     urgencia: z.enum(["baja", "media", "alta"]).optional(),
-     categoria: z.enum(CATEGORIAS_INCIDENTE).optional(),
-    start: z
-      .string()
-      .optional()
-      .refine((val) => !val || !isNaN(Date.parse(val)), "start debe ser una fecha válida"),
-    end: z
-      .string()
-      .optional()
-      .refine((val) => !val || !isNaN(Date.parse(val)), "end debe ser una fecha válida"),
+    ...filtrosTickets,
   }),
 };
 
@@ -95,15 +187,7 @@ export const exportQuerySchema = {
       .default("1000")
       .transform(Number)
       .pipe(z.number().int().min(1).max(2000)),
-    assignedOnly: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
-    start: z
-      .string()
-      .optional()
-      .refine((val) => !val || !isNaN(Date.parse(val)), "start debe ser una fecha válida"),
-    end: z
-      .string()
-      .optional()
-      .refine((val) => !val || !isNaN(Date.parse(val)), "end debe ser una fecha válida"),
+    ...filtrosTickets,
   }),
 };
 
@@ -119,4 +203,4 @@ export const statsQuerySchema = {
       .refine((val) => !val || !isNaN(Date.parse(val)), "end debe ser una fecha válida"),
     agente: z.string().max(100).optional(),
   }),
-};
+};

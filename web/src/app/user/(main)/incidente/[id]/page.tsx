@@ -11,7 +11,7 @@ interface IncidentDetail {
   id: string; nombre: string; documento: string; telefono: string;
   punto_venta: string; descripcion: string;
   urgencia: "baja" | "media" | "alta";
-  estado: "pendiente" | "en_proceso" | "resuelto";
+  estado: "abierto" | "pendiente" | "en_proceso" | "resuelto";
   agente: string | null; created_at: string; updated_at: string;
   comments: { id: string; autor: string; texto: string; fecha: string }[];
 }

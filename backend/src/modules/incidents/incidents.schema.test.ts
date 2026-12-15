@@ -6,7 +6,7 @@ import {
   commentSchema,
   listIncidentsQuerySchema,
   statsQuerySchema,
-  
+  solucionDesarrolloSchema,
 } from "./incidents.schema";
 
 describe("uuidParamsSchema", () => {
@@ -213,5 +213,18 @@ describe("statsQuerySchema", () => {
     expect(() =>
       statsQuerySchema.query.parse({ start: "bad-date" })
     ).toThrow();
+  });
+});
+
+describe("fotos de la solución", () => {
+  const foto = "incidentes/2026/12/0f8e2b1c-3d4a-4b5c-9d6e-7f8091a2b3c4.jpg";
+  it("al resolver se aceptan hasta 3 fotos", () => {
+    const r = updateIncidentSchema.parse({ estado: "resuelto", solucion: "Se cambió el cable", solucion_imagenes: [foto] });
+    expect(r.solucion_imagenes).toEqual([foto]);
+    expect(solucionDesarrolloSchema.parse({ solucion: "Se corrigió", solucion_imagenes: [foto] }).solucion_imagenes).toEqual([foto]);
+  });
+  it("rechaza más de 3 fotos o una llave que no es de incidentes", () => {
+    expect(() => updateIncidentSchema.parse({ solucion_imagenes: [foto, foto, foto, foto] })).toThrow();
+    expect(() => solucionDesarrolloSchema.parse({ solucion: "Se corrigió", solucion_imagenes: ["../../etc/passwd"] })).toThrow();
   });
 });

@@ -176,6 +176,55 @@
       "when": 1794601412944,
       "tag": "0024_agregar_edited_at_comentarios",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796326219563,
+      "tag": "0025_agregar_rol_desarrollador",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796391502488,
+      "tag": "0026_historial_asignaciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796406380356,
+      "tag": "0027_chat_seguimiento",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796656695811,
+      "tag": "0028_area_desarrollo",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796830644139,
+      "tag": "0029_requiere_respuesta",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796833750101,
+      "tag": "0030_estado_abierto",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796900000000,
+      "tag": "0031_solucion_imagenes",
+      "breakpoints": true
     }
   ]
 }

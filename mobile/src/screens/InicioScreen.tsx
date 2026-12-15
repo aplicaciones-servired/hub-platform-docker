@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -9,15 +9,17 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ticket, ArrowRight, CircleCheck } from "lucide-react-native";
+import { Ticket, ArrowRight, CircleCheck, Info, MessageCircleQuestion, Code2 } from "lucide-react-native";
 import AppHeader from "../components/AppHeader";
 import ExpandableMenu from "../components/ExpandableMenu";
 import FaqModal from "../components/FaqModal";
 import BottomTab from "../components/BottomTab";
 import { api } from "../services/api";
 import { logger } from "../services/logger";
+import { useActualizacionAutomatica, siCambio } from "../hooks/useActualizacionAutomatica";
+import { useAvisos } from "../contexts/AvisosContext";
 import { useAuth } from "../contexts/AuthContext";
-import { CATEGORIAS, getCategoriaLabel } from "../constants/categorias";
+import { GRUPOS, getCategoriaLabel } from "../constants/categorias";
 import { ESTADO_LABELS, ESTADO_COLORS } from "../constants/colors";
 import { formatTicketId, formatDate } from "../lib/format";
 
@@ -31,11 +33,27 @@ interface UltimoReporte {
 }
 
 // Aviso del sistema: por ejemplo "Tu ticket #TK-... ha sido marcado como Resuelto"
+type TipoAviso = "informativo" | "pide_respuesta" | "resuelto" | "escalado";
 interface Aviso {
   id: string;
   texto: string;
   fecha: string;
   ticketId: string;
+  tipo: TipoAviso;
+}
+
+// Cómo se ve cada tipo de aviso: ícono, color y etiqueta
+const ESTILO_AVISO: Record<TipoAviso, { Icono: typeof Info; color: string; etiqueta: string }> = {
+  pide_respuesta: { Icono: MessageCircleQuestion, color: "#D97706", etiqueta: "Te piden respuesta" },
+  informativo: { Icono: Info, color: "#3B82F6", etiqueta: "Mensaje nuevo" },
+  escalado: { Icono: Code2, color: "#8B5CF6", etiqueta: "Pasó a Desarrollo" },
+  resuelto: { Icono: CircleCheck, color: "#22C55E", etiqueta: "Resuelto" },
+};
+
+// Los avisos viejos no traen tipo: se adivina por el texto (antes solo existían los de "resuelto")
+function tipoDeAviso(tipo: unknown, texto: string): TipoAviso {
+  if (tipo === "informativo" || tipo === "pide_respuesta" || tipo === "resuelto" || tipo === "escalado") return tipo;
+  return /escalado|Área de Desarrollo/i.test(texto) ? "escalado" : "resuelto";
 }
 
 // Estilo de las tarjetas blancas de esta pantalla
@@ -65,7 +83,41 @@ export default function InicioScreen() {
   const [showFaq, setShowFaq] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [ultimoReporte, setUltimoReporte] = useState<UltimoReporte | null>(null);
-  const [avisos, setAvisos] = useState<Aviso[]>([]);
+  // Los avisos vienen del mismo lugar que el aviso verde (una sola consulta para los dos)
+  const { todos, actualizar: actualizarAvisos } = useAvisos();
+  const avisos: Aviso[] = useMemo(
+    () =>
+      [...todos]
+        .reverse() // el más reciente primero
+        .slice(0, 5) // solo los 5 últimos
+        .map((a) => ({
+          id: a.id,
+          texto: a.texto
+            .replace(/\*\*/g, "") // quita los ** del texto
+            .replace("Si necesita mas ayuda, contactenos.", "") // frase de avisos viejos
+            .trim(),
+          fecha: a.fecha,
+          ticketId: a.ticketId,
+          tipo: tipoDeAviso(a.tipo, a.texto),
+        })),
+    [todos]
+  );
+
+  // Pide el último reporte y los avisos. Se usa al abrir y cada 15 s (sin mostrar "cargando" otra vez)
+  const cargarDatos = useCallback(() => {
+    // 1. El último reporte que envió el usuario
+    const pedirUltimoReporte = api
+      .get<{ items: UltimoReporte[] }>("/incidents?limit=1")
+      .then((data) => setUltimoReporte(siCambio<UltimoReporte | null>(data.items[0] ?? null)))
+      .catch((err) => {
+        logger.error("Inicio: error cargando ultimo reporte", { error: (err as Error).message });
+      });
+
+    // 2. Los avisos: los trae el mismo contexto del aviso verde (aquí solo se le pide actualizar)
+    actualizarAvisos();
+
+    return pedirUltimoReporte.finally(() => setCargando(false));
+  }, [actualizarAvisos]);
 
   // Al abrir la pantalla: si no hay sesión, vuelve al login; si hay, carga los datos
   useEffect(() => {
@@ -74,55 +126,18 @@ export default function InicioScreen() {
       router.replace("/");
       return;
     }
+    cargarDatos();
+  }, [initializing, user, router, cargarDatos]);
 
-    // 1. El último reporte que envió el usuario
-    const pedirUltimoReporte = api
-      .get<{ items: UltimoReporte[] }>("/incidents?limit=1")
-      .then((data) => setUltimoReporte(data.items[0] ?? null))
-      .catch((err) => {
-        logger.error("Inicio: error cargando ultimo reporte", { error: (err as Error).message });
-      });
+  // Se actualiza sola cada 15 s y cuando llega una notificación (solo con sesión)
+  useActualizacionAutomatica(cargarDatos, { pausado: !user });
 
-    // 2. Los avisos del sistema (mensajes del bot que hablan de un ticket)
-    const pedirAvisos = api
-      .get<{
-        items: {
-          id: string;
-          content: string;
-          is_bot: boolean;
-          created_at: string;
-          metadata?: { ticketId?: string } | null;
-        }[];
-      }>("/chat/history?limit=30")
-      .then((data) => {
-        const lista: Aviso[] = (data.items ?? [])
-          .filter((msg) => msg.is_bot && msg.metadata?.ticketId)
-          .map((msg) => ({
-            id: msg.id,
-            texto: msg.content
-              .replace(/\*\*/g, "") // quita los ** del texto
-              .replace("Si necesita mas ayuda, contactenos.", "") // frase de avisos viejos
-              .trim(), // quita los espacios y saltos de línea que sobran al final
-            fecha: msg.created_at,
-            ticketId: msg.metadata!.ticketId!,
-          }))
-          .reverse() // el más reciente primero
-          .slice(0, 3); // solo los 3 últimos
-        setAvisos(lista);
-      })
-      .catch((err) => {
-        logger.error("Inicio: error cargando avisos", { error: (err as Error).message });
-      });
-
-    Promise.all([pedirUltimoReporte, pedirAvisos]).finally(() => setCargando(false));
-  }, [initializing, user, router]);
-
-  // Botones que despliega "Reportar incidente": abren el formulario con el tipo elegido
+  // Botones que despliega "Reportar incidente": abren el formulario con el grupo elegido
   const handleSubmenuPress = useCallback(
     (label: string) => {
-      const categoria = CATEGORIAS.find((c) => c.label === label);
-      if (categoria) {
-        router.push({ pathname: "/reportar", params: { categoria: categoria.codigo } });
+      const grupo = GRUPOS.find((g) => g.titulo === label);
+      if (grupo) {
+        router.push({ pathname: "/reportar", params: { grupo: grupo.id } });
       }
     },
     [router]
@@ -213,12 +228,14 @@ export default function InicioScreen() {
               </TouchableOpacity>
             ) : null}
 
-            {/* SECCIÓN 3: avisos del sistema (reportes resueltos, etc.) */}
+            {/* SECCIÓN 3: avisos (te piden respuesta, mensaje nuevo, pasó a Desarrollo, resuelto) */}
             {avisos.length > 0 ? (
               <View style={tarjeta}>
                 <Text style={[tituloSeccion, { marginBottom: 10 }]}>Avisos</Text>
 
-                {avisos.map((aviso, index) => (
+                {avisos.map((aviso, index) => {
+                  const { Icono, color, etiqueta } = ESTILO_AVISO[aviso.tipo];
+                  return (
                   <TouchableOpacity
                     key={aviso.id}
                     activeOpacity={0.7}
@@ -231,8 +248,11 @@ export default function InicioScreen() {
                       borderTopColor: "#F3F4F6",
                     }}
                   >
-                    <CircleCheck size={20} color="#22C55E" strokeWidth={2} />
+                    <Icono size={20} color={color} strokeWidth={2} />
                     <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 12, color, fontFamily: "Inter_700Bold", fontWeight: "700", marginBottom: 2 }}>
+                        {etiqueta}
+                      </Text>
                       <Text style={{ fontSize: 14, color: "#1F2937", fontFamily: "Inter_400Regular", lineHeight: 20 }}>
                         {aviso.texto}
                       </Text>
@@ -241,7 +261,8 @@ export default function InicioScreen() {
                       </Text>
                     </View>
                   </TouchableOpacity>
-                ))}
+                  );
+                })}
               </View>
             ) : null}
           </>
@@ -277,4 +298,4 @@ export default function InicioScreen() {
       />
     </View>
   );
-}
+}

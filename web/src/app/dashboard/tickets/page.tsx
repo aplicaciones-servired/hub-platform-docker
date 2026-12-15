@@ -19,6 +19,7 @@ import { obtenerTicketsExportacion } from "@/lib/exportar";
 import { logger } from "@/lib/logger";
 import { formatDateShort, formatDescription, getDateRange, isAdminRole, ESTADO_LABELS } from "@/lib/utils";
 import { getCategoriaLabel } from "@/lib/categorias";
+import { responsableDe } from "@/lib/responsable";
 import type { Incident } from "@hub/shared/types/incident";
 
 type IncidentItem = Incident;
@@ -28,6 +29,8 @@ export default function TicketsPage() {
   const searchParams = useSearchParams();
   const isTechnicianQueue = searchParams.get("view") === "technicians";
   const isAdmin = isAdminRole(user?.rol);
+    const esDesarrollador = user?.rol === "desarrollador";
+  const [soloSueltos, setSoloSueltos] = useState(false);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [technicians, setTechnicians] = useState<{ id: string; nombre: string; documento: string }[]>([]);
   const [techniciansLoading, setTechniciansLoading] = useState(false);
@@ -37,11 +40,24 @@ export default function TicketsPage() {
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("Todos");
+  const [grupoFilter, setGrupoFilter] = useState("Todos");
   const [tipoFilter, setTipoFilter] = useState("Todos");
-  const [dateFilter, setDateFilter] = useState("30d");
+  const [asignadoFilter, setAsignadoFilter] = useState("Todos");
+  // Filtro "Desarrollador" (solo el admin)
+  const [desarrolladorFilter, setDesarrolladorFilter] = useState("Todos");
+  const [desarrolladores, setDesarrolladores] = useState<{ id: string; nombre: string }[]>([]);
+  // Si el detalle se abrió desde Acciones, la flecha "volver" reabre las Acciones de ese ticket
+  const [detalleDesdeAcciones, setDetalleDesdeAcciones] = useState(false);
+  const [reabrirAccionesDe, setReabrirAccionesDe] = useState<string | null>(null);
+  // Tickets y Mis Tickets empiezan en "Todo el historial": el total real, que no sube ni baja
+  // solo con el paso de los días (con "Últimos 30 días" los tickets viejos iban saliendo de la cuenta)
+  const [dateFilter, setDateFilter] = useState("all");
+  useEffect(() => {
+    setDateFilter("all");
+  }, [isTechnicianQueue]);
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
-  const [stats, setStats] = useState({ pendientes: 0, enProceso: 0, resueltos: 0 });
+  const [stats, setStats] = useState({ abiertos: 0, pendientes: 0, enProceso: 0, resueltos: 0 });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const { modal, showAlert, closeModal } = useModal();
   const { showToast } = useToast();
@@ -65,7 +81,8 @@ export default function TicketsPage() {
   }, [isAdmin]);
 
   useEffect(() => {
-    if (!isAdmin) {
+    // Admin y técnico para asignar; el desarrollador para elegir a quién devolver
+    if (!isAdmin && user?.rol !== "desarrollador") {
       setTechnicians([]);
       return;
     }
@@ -78,21 +95,45 @@ export default function TicketsPage() {
         setTechniciansError(true);
       })
       .finally(() => setTechniciansLoading(false));
-  }, [isAdmin]);
+  }, [isAdmin, user?.rol]);
+
+  // Filtros activos en la pantalla. Los usan la tabla y el Excel,
+  // así el Excel trae exactamente lo que se ve (en todas las páginas).
+  const filtrosActuales = useCallback((): Record<string, string | undefined> => {
+    const range = getDateRange(dateFilter);
+    return {
+      // El desarrollador ve todos los que pasaron por el área (no solo los actuales)
+      assignedOnly: isTechnicianQueue && !esDesarrollador ? "true" : undefined,
+      sueltos: esDesarrollador && soloSueltos ? "true" : undefined,
+      search: debouncedSearch || undefined,
+      estado: estadoFilter !== "Todos" ? estadoFilter : undefined,
+      // Un tipo exacto manda sobre el grupo completo
+      categoria: tipoFilter !== "Todos" ? tipoFilter : undefined,
+      grupo: tipoFilter === "Todos" && grupoFilter !== "Todos" ? grupoFilter : undefined,
+      asignado: !isTechnicianQueue && asignadoFilter !== "Todos" ? asignadoFilter : undefined,
+      desarrollador: user?.rol === "admin" && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
+      start: range.start || undefined,
+      end: range.end || undefined,
+    };
+  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, desarrolladorFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos, user?.rol]);
+
+  // Lista de desarrolladores para el filtro (solo el admin)
+  useEffect(() => {
+    if (user?.rol !== "admin") return;
+    api
+      .get<{ id: string; nombre: string }[]>("/incidents/desarrolladores")
+      .then(setDesarrolladores)
+      .catch(() => setDesarrolladores([]));
+  }, [user?.rol]);
 
   const fetchTickets = useCallback(() => {
     setLoading(true);
     const params = new URLSearchParams();
     params.set("page", String(page));
     params.set("limit", String(LIMIT));
-    if (isTechnicianQueue) params.set("assignedOnly", "true");
-    if (debouncedSearch) params.set("search", debouncedSearch);
-    if (estadoFilter !== "Todos") params.set("estado", estadoFilter);
-    if (tipoFilter !== "Todos") params.set("categoria", tipoFilter);
-
-    const range = getDateRange(dateFilter);
-    if (range.start) params.set("start", range.start);
-    if (range.end) params.set("end", range.end);
+    for (const [clave, valor] of Object.entries(filtrosActuales())) {
+      if (valor) params.set(clave, valor);
+    }
 
     api
       .get<{ items: IncidentItem[]; total: number }>(
@@ -106,11 +147,11 @@ export default function TicketsPage() {
         logger.error("Error fetching tickets", { error: err instanceof Error ? err.message : err })
       )
       .finally(() => setLoading(false));
-  }, [page, debouncedSearch, estadoFilter, tipoFilter, dateFilter, isTechnicianQueue]);
+  }, [page, filtrosActuales]);
 
   const fetchStats = useCallback(() => {
     if (!isAdmin) {
-      setStats({ pendientes: 0, enProceso: 0, resueltos: 0 });
+      setStats({ abiertos: 0, pendientes: 0, enProceso: 0, resueltos: 0 });
       return;
     }
     const range = getDateRange(dateFilter);
@@ -119,11 +160,12 @@ export default function TicketsPage() {
     if (range.end) params.set("end", range.end);
 
     api
-      .get<{ pendientes: number; enProceso: number; resueltos: number }>(
+      .get<{ abiertos: number; pendientes: number; enProceso: number; resueltos: number }>(
         `/dashboard/kpis?${params.toString()}`
       )
       .then((data) => {
         setStats({
+          abiertos: data.abiertos,
           pendientes: data.pendientes,
           enProceso: data.enProceso,
           resueltos: data.resueltos,
@@ -171,11 +213,12 @@ export default function TicketsPage() {
   );
 
   const handleViewDetail = useCallback(
-    async (ticketId: string) => {
+    async (ticketId: string, desdeAcciones = false) => {
       try {
         const incident = await api.get<IncidentItem>(
           `/incidents/${ticketId}`
         );
+        setDetalleDesdeAcciones(desdeAcciones);
         setSelectedIncident(incident);
       } catch (err) {
         logger.error("Detail error", { error: err instanceof Error ? err.message : err });
@@ -200,6 +243,78 @@ export default function TicketsPage() {
       showToast("Ticket resuelto");
     },
     [fetchTickets, fetchStats, showToast]
+  );
+
+  const handleReabrir = useCallback(
+    async (ticketId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/reabrir`, {});
+        showToast("Ticket reabierto");
+        fetchTickets();
+        fetchStats();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo reabrir el ticket", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [fetchTickets, fetchStats, showToast, showAlert]
+  );
+
+  // Área de Desarrollo: tomar un ticket "Sin asignar" o soltarlo para que otro lo tome
+  const handleTomar = useCallback(
+    async (ticketId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/tomar`, {});
+        showToast("Tomaste el ticket");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo tomar el ticket", msg || "Intenta de nuevo.", "error");
+      }
+      fetchTickets();
+    },
+    [fetchTickets, showToast, showAlert]
+  );
+
+  const handleSoltar = useCallback(
+    async (ticketId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/soltar`, {});
+        showToast("El ticket quedó sin asignar");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo soltar el ticket", msg || "Intenta de nuevo.", "error");
+      }
+      fetchTickets();
+    },
+    [fetchTickets, showToast, showAlert]
+  );
+
+  const handleDevolver = useCallback(
+    async (ticketId: string, motivo: string, tecnicoId: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/devolver`, { motivo, tecnico_id: tecnicoId });
+        showToast("Ticket devuelto");
+        fetchTickets();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo devolver el ticket", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [fetchTickets, showToast, showAlert]
+  );
+
+  const handleSendToDesarrollo = useCallback(
+    async (ticketId: string, motivo: string) => {
+      try {
+        await api.post(`/incidents/${ticketId}/desarrollo`, { motivo });
+        showToast("Ticket enviado al Área de Desarrollo");
+        fetchTickets();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo enviar al Área de Desarrollo", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [fetchTickets, showToast, showAlert]
   );
 
   const handleAssignAgent = useCallback(
@@ -230,14 +345,11 @@ export default function TicketsPage() {
   );
 
   const handleExport = useCallback(async () => {
-    const range = getDateRange(dateFilter);
+    const range = getDateRange(dateFilter); // para el nombre del archivo
     let items: IncidentItem[] = [];
     try {
-      items = await obtenerTicketsExportacion<IncidentItem>({
-        start: range.start,
-        end: range.end,
-        assignedOnly: isTechnicianQueue ? "true" : undefined,
-      });
+      // Los mismos filtros de la tabla: estado, tipo o grupo, asignado, búsqueda y fecha
+      items = await obtenerTicketsExportacion<IncidentItem>(filtrosActuales());
     } catch (err) {
       logger.error("Export incidents error", { error: (err as Error).message });
       return;
@@ -262,7 +374,7 @@ export default function TicketsPage() {
       { header: "Teléfono", key: "tel", width: 14 },
       { header: "Punto de Venta", key: "pv", width: 22 },
       { header: "Estado", key: "est", width: 14 },
-      { header: "Técnico", key: "tecnico", width: 20 },
+      { header: "TI / Desarrollo", key: "tecnico", width: 28 },
       { header: "Descripción de la falla", key: "desc", width: 50 },
       { header: "Solución del problema", key: "sol", width: 50 },
       { header: "Seguimiento", key: "seg", width: 50 },
@@ -281,7 +393,8 @@ export default function TicketsPage() {
       row.getCell(3).value = inc.telefono;
       row.getCell(4).value = inc.punto_venta;
       row.getCell(5).value = ESTADO_LABELS[inc.estado] || inc.estado;
-      row.getCell(6).value = inc.agente || "";
+      // Técnico, o el desarrollador que tomó el caso marcado "(Desarrollo)"
+      row.getCell(6).value = responsableDe(inc);
       row.getCell(7).value = inc.descripcion;
       row.getCell(8).value = inc.solucion || "";
       row.getCell(9).value = (inc as any).comments ? (inc as any).comments.map((c: any) => c.texto).join(" | ") : "";
@@ -298,7 +411,7 @@ export default function TicketsPage() {
     a.click();
     URL.revokeObjectURL(url);
     showToast(`Exportación lista: ${items.length} tickets`);
-  }, [dateFilter, isTechnicianQueue, showToast]);
+  }, [filtrosActuales, dateFilter, showToast]);
 
   const mappedTickets = useMemo(
     () => {
@@ -310,11 +423,10 @@ export default function TicketsPage() {
         tipo: getCategoriaLabel(inc.categoria),
         solicitante: inc.reportante_nombre || inc.nombre,
        estado:
-          inc.estado === "pendiente"
-            ? ((inc as any).comments_count > 0 ||
-               new Date(inc.updated_at).getTime() !== new Date(inc.created_at).getTime()
-                ? "Pendiente"
-                : "Abierto")
+          inc.estado === "abierto"
+            ? "Abierto"
+            : inc.estado === "pendiente"
+            ? "Pendiente"
             : inc.estado === "en_proceso"
               ? "En Proceso"
               : "Resuelto",
@@ -322,10 +434,17 @@ export default function TicketsPage() {
         fechaCierre: inc.fecha_cierre ? formatDateShort(inc.fecha_cierre) : null,
         agente: inc.agente,
         tecnico_id: inc.tecnico_id,
-        canChangeStatus: isAdmin || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
+        enAreaDesarrollo: inc.en_area_desarrollo,
+        devueltoDesarrollo: inc.devuelto_desarrollo,
+        atendidoPor: inc.atendido_por_nombre ?? null,
+        tomadoPorMi: !!user?.id && inc.atendido_por_id === user.id,
+        tecnicoEnvioId: inc.tecnico_envio_id ?? null,
+        canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
+        // Reabrir: el admin, o quien lo resolvió
+        canReopen: user?.rol === "admin" || (!!user?.id && inc.cerrado_por === user.id),
       }));
     },
-    [incidents, isAdmin, user]
+    [incidents, user]
   );
 
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
@@ -336,10 +455,12 @@ export default function TicketsPage() {
       <div className="flex items-start justify-between mb-7">
         <div>
           <h1 className="text-[42px] font-bold text-gray-900 dark:text-white font-inter leading-tight">
-            {isTechnicianQueue ? "Tickets técnicos" : "Gestión de Tickets"}
+            {esDesarrollador ? "Tickets de Desarrollo" : isTechnicianQueue ? "Mis Tickets" : "Gestión de Tickets"}
           </h1>
           <p className="mt-1.5 text-sm text-[#6B7280] dark:text-gray-400 font-inter max-w-[650px]">
-            {isTechnicianQueue
+            {esDesarrollador
+              ? "Tickets enviados al Área de Desarrollo. Cualquier desarrollador puede atenderlos; el primero que escribe queda como \"Atendido por\"."
+              : isTechnicianQueue
               ? isAdmin
                 ? "Consulte todos los tickets y revise el técnico asignado a cada uno."
                 : "Consulta y gestiona los tickets que te han sido asignados."
@@ -360,6 +481,7 @@ export default function TicketsPage() {
       {isAdmin && (
         <TicketSummaryCards
           total={total}
+          abiertos={stats.abiertos}
           pendientes={stats.pendientes}
           enProceso={stats.enProceso}
           resueltos={stats.resueltos}
@@ -371,6 +493,7 @@ export default function TicketsPage() {
       <TicketFilters
         searchTerm={searchTerm}
         estadoFilter={estadoFilter}
+        grupoFilter={grupoFilter}
         tipoFilter={tipoFilter}
         dateFilter={dateFilter}
         onSearchChange={(v) => {
@@ -381,15 +504,54 @@ export default function TicketsPage() {
           setEstadoFilter(v);
           setPage(1);
         }}
-
+        onGrupoChange={(v) => {
+          setGrupoFilter(v);
+          setTipoFilter("Todos"); // al cambiar de grupo, el problema vuelve a "Todos"
+          setPage(1);
+        }}
         onTipoChange={(v) => {
           setTipoFilter(v);
           setPage(1);
         }}
 
         onDateChange={setDateFilter}
-        onExport={handleExport}
+        asignadoFilter={asignadoFilter}
+        tecnicos={technicians}
+        onAsignadoChange={
+          isAdmin && !isTechnicianQueue
+            ? (v) => {
+                setAsignadoFilter(v);
+                setPage(1);
+              }
+            : undefined
+        }
+        desarrolladorFilter={desarrolladorFilter}
+        desarrolladores={desarrolladores}
+        onDesarrolladorChange={
+          user?.rol === "admin"
+            ? (v) => {
+                setDesarrolladorFilter(v);
+                setPage(1);
+              }
+            : undefined
+        }
+        onExport={isAdmin ? handleExport : undefined}
       />
+
+              {esDesarrollador && (
+        <label className="mb-4 inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={soloSueltos}
+            onChange={(e) => {
+              setSoloSueltos(e.target.checked);
+              setPage(1);
+            }}
+            className="w-4 h-4"
+          />
+          Ver solo los sueltos (ningún desarrollador los ha tomado)
+        </label>
+      )}
 
       {/* Table */}
       <TicketTable
@@ -398,6 +560,15 @@ export default function TicketsPage() {
         onViewDetail={handleViewDetail}
         onAssignAgent={handleAssignAgent}
         onResolve={handleResolve}
+        onSendToDesarrollo={isAdmin ? handleSendToDesarrollo : undefined}
+                modoDesarrollo={esDesarrollador}
+        onDevolver={esDesarrollador ? handleDevolver : undefined}
+        onReabrir={handleReabrir}
+        reabrirAccionesDe={reabrirAccionesDe}
+        onAccionesReabiertas={() => setReabrirAccionesDe(null)}
+        onTomar={esDesarrollador ? handleTomar : undefined}
+        // Soltar: el desarrollador que lo tiene, o el admin para quitárselo
+        onSoltar={esDesarrollador || user?.rol === "admin" ? handleSoltar : undefined}
         technicians={technicians}
         canAssign={isAdmin}
         techniciansLoading={techniciansLoading}
@@ -416,7 +587,20 @@ export default function TicketsPage() {
       {selectedIncident && (
         <TicketDetailModal
           incident={selectedIncident}
-          onClose={() => setSelectedIncident(null)}
+          onClose={() => {
+            setSelectedIncident(null);
+            fetchTickets();
+          }}
+          // Flecha "Volver a Acciones": solo si el detalle se abrió desde Acciones
+          onBack={
+            detalleDesdeAcciones
+              ? () => {
+                  setReabrirAccionesDe(selectedIncident.id);
+                  setSelectedIncident(null);
+                  fetchTickets();
+                }
+              : undefined
+          }
         />
       )}
 
@@ -429,6 +613,9 @@ export default function TicketsPage() {
           })()}
           onClose={() => setResolvingTicket(null)}
           onResolved={handleResolved}
+          desdeDesarrollo={esDesarrollador}
+          // Si el ticket se reabrió, la solución anterior aparece escrita para editarla
+          solucionInicial={incidents.find((inc) => inc.id === resolvingTicket)?.solucion ?? ""}
         />
       )}
 
@@ -458,4 +645,4 @@ export default function TicketsPage() {
       />
     </div>
   );
-}
+}

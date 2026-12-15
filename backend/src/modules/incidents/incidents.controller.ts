@@ -1,12 +1,14 @@
 import { Request, Response } from "express";
-import { eq, ilike, or, and, desc, gte, lte, isNotNull, ne, inArray, isNull, sql, getTableColumns } from "drizzle-orm";
+import { eq, ilike, or, and, desc, gte, lte, isNotNull, ne, inArray, isNull, sql, getTableColumns, type SQL } from "drizzle-orm";
 import { db } from "../../db";
-import { incidents, incidentComments, users, messages, pushTokens } from "../../db/schema";
+import { incidents, incidentComments, users, messages, pushTokens, incidentAsignaciones } from "../../db/schema";
 import { logger } from "../../lib/logger";
 import { env } from "../../config/env";
 import { escapeLike } from "../../lib/like";
 import { colombiaDayStart, colombiaDayEnd } from "../../lib/dates";
 import { isAdminRole } from "../../middlewares/admin";
+import { GRUPOS_CATEGORIA } from "./incidents.schema";
+import { pasoPorDesarrollo, TIPO_ENVIO_DESARROLLO, firmaDeCierre } from "./mensajes.controller";
 
 type ExpoPushMessage = { to: string } & Record<string, unknown>;
 
@@ -15,7 +17,7 @@ type ExpoPushMessage = { to: string } & Record<string, unknown>;
  * de limpieza: tokens que Expo reporta como DeviceNotRegistered se eliminan
  * para no acumular tokens muertos ni desperdiciar cuota.
  */
-async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
+export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
   const CHUNK_SIZE = 100;
   for (let offset = 0; offset < messages.length; offset += CHUNK_SIZE) {
     const chunk = messages.slice(offset, offset + CHUNK_SIZE);
@@ -120,7 +122,7 @@ export async function createIncident(
                 reportante_nombre: req.body.reportante_nombre ?? null,
         reportante_cedula: req.body.reportante_cedula ?? null,
         imagenes: req.body.imagenes ?? null,
-        estado: "pendiente",
+        estado: "abierto",
         visto_por_admin: false,
       })
       .returning();
@@ -132,6 +134,100 @@ export async function createIncident(
   }
 }
 
+/**
+ * Filtros de la tabla de tickets. Los usan la lista (listIncidents) y la
+ * exportación a Excel (exportIncidents), para que el Excel traiga siempre
+ * lo mismo que se ve en pantalla.
+ */
+export function condicionesDeFiltro(
+  q: Record<string, unknown>,
+  user: { rol: string; userId: string }
+): SQL[] {
+  const search = q.search as string | undefined;
+  const estado = q.estado as string | undefined;
+  const urgencia = q.urgencia as string | undefined;
+  const categoria = q.categoria as string | undefined;
+  const grupo = q.grupo as keyof typeof GRUPOS_CATEGORIA | undefined;
+  const asignado = q.asignado as string | undefined;
+  const desarrollador = q.desarrollador as string | undefined;
+
+  const conditions: SQL[] = [isNull(incidents.deleted_at)];
+
+  if (user.rol === "desarrollador") {
+    // Con assignedOnly (el número del menú): los que están ahora en el área.
+    // Sin él: todos los que pasaron por el área (actuales, resueltos y devueltos).
+    conditions.push(
+      q.assignedOnly
+        ? eq(incidents.en_area_desarrollo, true)
+        : sql`exists (select 1 from ${incidentAsignaciones} where ${incidentAsignaciones.incident_id} = ${incidents.id} and ${incidentAsignaciones.tipo} = ${TIPO_ENVIO_DESARROLLO})`
+    );
+  } else if (user.rol === "tecnico" && q.assignedOnly) {
+    conditions.push(eq(incidents.tecnico_id, user.userId));
+  } else if (user.rol !== "admin" && user.rol !== "tecnico") {
+    conditions.push(eq(incidents.user_id, user.userId));
+  }
+
+  if (q.start && q.end) {
+    conditions.push(gte(incidents.created_at, colombiaDayStart(q.start as string)));
+    conditions.push(lte(incidents.created_at, colombiaDayEnd(q.end as string)));
+  }
+
+  if (search) {
+    const hexChars = search.replace(/[^A-Fa-f0-9]/g, "").toLowerCase();
+    const term = escapeLike(search);
+    conditions.push(
+      or(
+        hexChars.length >= 4 ? sql`replace(${incidents.id}::text, '-', '') ILIKE ${`%${escapeLike(hexChars)}`}` : sql`1=0`,
+        ilike(incidents.nombre, `%${term}%`),
+        ilike(incidents.punto_venta, `%${term}%`),
+        ilike(incidents.descripcion, `%${term}%`)
+      ) ?? sql`1=0`
+    );
+  }
+
+  if (estado) {
+    conditions.push(eq(incidents.estado, estado as "abierto" | "pendiente" | "en_proceso" | "resuelto"));
+  }
+
+  if (urgencia) {
+    conditions.push(eq(incidents.urgencia, urgencia as "baja" | "media" | "alta"));
+  }
+
+  if (categoria) {
+    // Un problema exacto
+    conditions.push(eq(incidents.categoria, categoria));
+  } else if (grupo) {
+    // Todos los problemas de un grupo (equipos o instalaciones / programas o internet)
+    conditions.push(inArray(incidents.categoria, [...GRUPOS_CATEGORIA[grupo]]));
+  }
+
+  // Filtro "Asignado a": tickets sin técnico, o los de un técnico en particular
+  if (asignado === "sin_asignar") {
+    // Sin técnico y que no esté en el Área de Desarrollo
+    conditions.push(isNull(incidents.tecnico_id));
+    conditions.push(eq(incidents.en_area_desarrollo, false));
+  } else if (asignado === "area_desarrollo") {
+    conditions.push(eq(incidents.en_area_desarrollo, true));
+  } else if (asignado === "devueltos") {
+    conditions.push(eq(incidents.devuelto_desarrollo, true));
+  } else if (asignado) {
+    conditions.push(eq(incidents.tecnico_id, asignado));
+  }
+
+  // Filtro "Desarrollador": los tickets que tomó (en curso o ya resueltos por él)
+  if (desarrollador) {
+    conditions.push(eq(incidents.atendido_por_id, desarrollador));
+  }
+
+  // Área de Desarrollo: los que ningún desarrollador ha tomado todavía
+  if (q.sueltos) {
+    conditions.push(eq(incidents.en_area_desarrollo, true));
+    conditions.push(isNull(incidents.atendido_por_id));
+  }
+
+  return conditions;
+}
+
 export async function listIncidents(
   req: Request,
   res: Response
@@ -141,53 +237,7 @@ export async function listIncidents(
     const page = q.page as number;
     const limit = q.limit as number;
     const offset = (page - 1) * limit;
-    const search = q.search as string | undefined;
-    const estado = q.estado as string | undefined;
-    const urgencia = q.urgencia as string | undefined;
-    const categoria = q.categoria as string | undefined;
-
-    const conditions = [isNull(incidents.deleted_at)];
-
-    if (req.user!.rol === "tecnico" && q.assignedOnly) {
-      conditions.push(eq(incidents.tecnico_id, req.user!.userId));
-    } else if (req.user!.rol !== "admin" && req.user!.rol !== "tecnico") {
-      conditions.push(eq(incidents.user_id, req.user!.userId));
-    }
-
-    if (q.start && q.end) {
-      conditions.push(gte(incidents.created_at, colombiaDayStart(q.start as string)));
-      conditions.push(lte(incidents.created_at, colombiaDayEnd(q.end as string)));
-    }
-
-    if (search) {
-      const hexChars = search.replace(/[^A-Fa-f0-9]/g, "").toLowerCase();
-      const term = escapeLike(search);
-      conditions.push(
-        or(
-          hexChars.length >= 4 ? sql`replace(${incidents.id}::text, '-', '') ILIKE ${`%${escapeLike(hexChars)}`}` : sql`1=0`,
-          ilike(incidents.nombre, `%${term}%`),
-          ilike(incidents.punto_venta, `%${term}%`),
-          ilike(incidents.descripcion, `%${term}%`)
-        ) ?? sql`1=0`
-      );
-    }
-
-    if (estado) {
-      conditions.push(
-        eq(incidents.estado, estado as "pendiente" | "en_proceso" | "resuelto")
-      );
-    }
-
-    if (urgencia) {
-      conditions.push(
-        eq(incidents.urgencia, urgencia as "baja" | "media" | "alta")
-      );
-    }
-
-    
-    if (categoria) {
-      conditions.push(eq(incidents.categoria, categoria));
-    }
+    const conditions = condicionesDeFiltro(q, req.user!);
 
     const whereClause =
       conditions.length > 0 ? and(...conditions) : undefined;
@@ -201,6 +251,12 @@ export async function listIncidents(
       .select({
         ...getTableColumns(incidents),
         comments_count: sql<number>`(SELECT COUNT(*)::int FROM ${incidentComments} WHERE ${incidentComments.incident_id} = ${incidents.id})`,
+                // Área de Desarrollo: nombre del desarrollador que tomó el ticket
+        atendido_por_nombre: sql<string | null>`(SELECT ${users.nombre} FROM ${users} WHERE ${users.id} = ${incidents.atendido_por_id})`,
+        // Técnico que lo mandó a Desarrollo: sale preseleccionado al devolverlo
+        // (con alias "ia" y "incidents"."id" escritos completos: Drizzle no pone el nombre de la tabla
+        // y dentro de la subconsulta "id" sería el de incident_asignaciones)
+        tecnico_envio_id: sql<string | null>`(SELECT COALESCE(ia.de_usuario_id, ia.asignado_por_id) FROM incident_asignaciones ia WHERE ia.incident_id = "incidents"."id" AND ia.tipo = 'envio_desarrollo' ORDER BY ia.created_at DESC LIMIT 1)`,
       })
       .from(incidents)
       .where(whereClause)
@@ -239,42 +295,58 @@ export async function getIncident(
       return;
     }
 
+    const esDelArea =
+      req.user!.rol === "desarrollador" &&
+      (incident.en_area_desarrollo || (await pasoPorDesarrollo(id)));
     const canAccessIncident =
       req.user!.rol === "admin" ||
       req.user!.rol === "tecnico" ||
+      esDelArea ||
       incident.user_id === req.user!.userId;
     if (!canAccessIncident) {
       res.status(403).json({ error: "Acceso denegado" });
       return;
     }
 
-    let cerrado_por_nombre: string | null = null;
-    if (incident.cerrado_por) {
-      const [user] = await db
-        .select({ nombre: users.nombre })
-        .from(users)
-        .where(and(eq(users.id, incident.cerrado_por), isNull(users.deleted_at)))
-        .limit(1);
-      cerrado_por_nombre = user?.nombre || null;
+    // "Resuelto por": si fue un desarrollador, "Área de Desarrollo: [nombre]" (al punto, sin el nombre)
+    const paraEquipo = isAdminRole(req.user!.rol) || req.user!.rol === "desarrollador";
+    const cerrado_por_nombre = await firmaDeCierre(incident.cerrado_por, paraEquipo);
+
+    // Desarrollador que tomó el ticket (solo para el equipo)
+    let atendido_por_nombre: string | null = null;
+    if (paraEquipo && incident.atendido_por_id) {
+      const [dev] = await db.select({ nombre: users.nombre }).from(users).where(eq(users.id, incident.atendido_por_id)).limit(1);
+      atendido_por_nombre = dev?.nombre || null;
     }
 
     const comments = await db
       .select()
       .from(incidentComments)
-      .where(eq(incidentComments.incident_id, id))
+      .where(
+        and(
+          eq(incidentComments.incident_id, id),
+          // El punto no recibe los mensajes internos del chat
+          isAdminRole(req.user!.rol) || req.user!.rol === "desarrollador"
+            ? undefined
+            : eq(incidentComments.interno, false)
+        )
+      )
       .orderBy(desc(incidentComments.fecha));
 
-    res.json({ ...incident, cerrado_por_nombre, comments });
+    res.json({ ...incident, cerrado_por_nombre, atendido_por_nombre, comments });
   } catch (error) {
     logger.error("Get incident error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al obtener el incidente" });
   }
 }
 
+// Abierto: llegó y nadie lo tiene. En proceso: alguien lo atiende.
+// Pendiente: en espera (lo pone una persona a mano). Resuelto: cerrado.
 const VALID_TRANSITIONS: Record<string, string[]> = {
+  abierto: ["en_proceso", "pendiente", "resuelto"],
   pendiente: ["en_proceso", "resuelto"],
-  en_proceso: ["resuelto"],
-  resuelto: ["pendiente", "en_proceso"], 
+  en_proceso: ["pendiente", "resuelto"],
+  resuelto: [], // un resuelto no se reabre aquí: se usa POST /incidents/:id/reabrir
 };
 export async function updateIncident(
   req: Request,
@@ -282,11 +354,32 @@ export async function updateIncident(
 ): Promise<void> {
   try {
     const { id } = req.params as { id: string };
-    const { estado, agente, tecnico_id, solucion, imagen_url, comentario } = req.body;
+    const { estado, agente, tecnico_id, solucion, solucion_imagenes, imagen_url, comentario } = req.body;
 
     if ((tecnico_id !== undefined || agente !== undefined) && !isAdminRole(req.user!.rol)) {
       res.status(403).json({ error: "Solo un administrador o técnico puede asignar técnicos" });
       return;
+    }
+
+
+    // Solo el técnico asignado puede cambiar el estado o hacer seguimientos.
+    // El admin puede en cualquier ticket. Asignar lo pueden hacer admin y técnicos.
+    const cambiaContenido =
+      estado !== undefined || solucion !== undefined || imagen_url !== undefined || comentario !== undefined;
+    if (req.user!.rol === "tecnico" && cambiaContenido && tecnico_id !== req.user!.userId) {
+      const [actual] = await db
+        .select({ tecnico_id: incidents.tecnico_id })
+        .from(incidents)
+        .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+        .limit(1);
+      if (!actual) {
+        res.status(404).json({ error: "Incidente no encontrado" });
+        return;
+      }
+      if (actual.tecnico_id !== req.user!.userId) {
+        res.status(403).json({ error: "Solo el técnico asignado puede cambiar el estado o hacer seguimientos de este ticket" });
+        return;
+      }
     }
 
     let technician: { id: string; nombre: string } | undefined;
@@ -311,7 +404,26 @@ export async function updateIncident(
       technician = activeTechnician;
     }
 
-    let previousEstado: "pendiente" | "en_proceso" | "resuelto" | undefined;
+        // Historial: quién tenía el ticket antes de este cambio
+    let previousTecnicoId: string | null = null;
+    let estadoAntesDeAsignar: "abierto" | "pendiente" | "en_proceso" | "resuelto" | undefined;
+    if (tecnico_id !== undefined) {
+      const [actual] = await db
+        .select({ tecnico_id: incidents.tecnico_id, estado: incidents.estado })
+        .from(incidents)
+        .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+        .limit(1);
+      previousTecnicoId = actual?.tecnico_id ?? null;
+      estadoAntesDeAsignar = actual?.estado;
+
+      // Un ticket resuelto está cerrado: no se le asigna ni se le quita el técnico (primero hay que reabrirlo)
+      if (estadoAntesDeAsignar === "resuelto") {
+        res.status(400).json({ error: "El ticket está resuelto. Para asignarlo de nuevo, primero reábrelo." });
+        return;
+      }
+    }
+
+    let previousEstado: "abierto" | "pendiente" | "en_proceso" | "resuelto" | undefined;
 
     if (estado) {
       const [current] = await db
@@ -338,16 +450,28 @@ export async function updateIncident(
     if (tecnico_id !== undefined) {
       updateData.tecnico_id = tecnico_id;
       updateData.agente = technician?.nombre ?? null;
+            // Asignar o quitar un técnico saca el ticket del Área de Desarrollo y le quita "Devuelto"
+      updateData.en_area_desarrollo = false;
+      updateData.devuelto_desarrollo = false;
+      updateData.atendido_por_id = null;
+      // Estados al asignar (solo si no se pidió un estado a mano):
+      // un ticket Abierto pasa a En proceso; sin técnico, vuelve a Abierto. Pendiente se queda.
+      if (!estado && estadoAntesDeAsignar && estadoAntesDeAsignar !== "resuelto") {
+        if (tecnico_id && estadoAntesDeAsignar === "abierto") updateData.estado = "en_proceso";
+        if (tecnico_id === null) updateData.estado = "abierto";
+      }
     } else if (agente !== undefined) {
       updateData.agente = agente;
     }
     if (solucion !== undefined) updateData.solucion = solucion;
+    // Las fotos de la solución solo se guardan al resolver
+    if (estado === "resuelto" && solucion_imagenes !== undefined) updateData.solucion_imagenes = solucion_imagenes;
     if (imagen_url !== undefined) updateData.imagen_url = imagen_url;
 
     if (estado === "resuelto") {
       updateData.cerrado_por = req.user!.userId;
       updateData.fecha_cierre = new Date();
-    }else if (estado === "pendiente" || estado === "en_proceso") {
+    }else if (estado === "abierto" || estado === "pendiente" || estado === "en_proceso") {
       // Si se reabre, limpiamos los datos de cierre
       updateData.cerrado_por = null;
       updateData.fecha_cierre = null;
@@ -380,6 +504,22 @@ export async function updateIncident(
       }
       res.status(404).json({ error: "Incidente no encontrado" });
       return;
+    }
+
+        // Historial: anotar si cambió la persona asignada
+    const nuevoTecnicoId = tecnico_id ?? null;
+    if (tecnico_id !== undefined && nuevoTecnicoId !== previousTecnicoId) {
+      try {
+        await db.insert(incidentAsignaciones).values({
+          incident_id: id,
+          de_usuario_id: previousTecnicoId,
+          a_usuario_id: nuevoTecnicoId,
+          asignado_por_id: req.user!.userId,
+          tipo: nuevoTecnicoId ? "asignacion" : "desasignacion",
+        });
+      } catch (err) {
+        logger.warn("Assignment history insert failed", { error: (err as Error).message });
+      }
     }
 
     // --- NUEVO: Notificar al técnico cuando se le asigna ---
@@ -417,7 +557,7 @@ export async function updateIncident(
           user_id: updated.user_id,
           content: botMessage,
           is_bot: true,
-          metadata: { ticketId: updated.id },
+          metadata: { ticketId: updated.id, tipo: "resuelto" },
         });
 
         const userTokens = await db
@@ -486,9 +626,11 @@ export async function addComment(
     }
 
     const canComment =
-      isAdminRole(req.user!.rol) || incident.user_id === req.user!.userId;
+      req.user!.rol === "admin" ||
+      (req.user!.rol === "tecnico" && incident.tecnico_id === req.user!.userId) ||
+      incident.user_id === req.user!.userId;
     if (!canComment) {
-      res.status(403).json({ error: "No puedes comentar incidentes de otros usuarios" });
+      res.status(403).json({ error: "Solo el técnico asignado puede hacer seguimientos de este ticket" });
       return;
     }
 
@@ -558,23 +700,12 @@ export async function exportIncidents(
   res: Response
 ): Promise<void> {
   try {
-    const start = req.validatedQuery?.start as string | undefined;
-    const end = req.validatedQuery?.end as string | undefined;
-    const limit = Number(req.validatedQuery?.limit ?? 1000);
-    const page = Number(req.validatedQuery?.page ?? 1);
+    const q = req.validatedQuery!;
+    const limit = Number(q.limit ?? 1000);
+    const page = Number(q.page ?? 1);
     const offset = (page - 1) * limit;
-    const conditions = [isNull(incidents.deleted_at)];
-
-    if (req.user!.rol === "tecnico" && req.validatedQuery?.assignedOnly) {
-      conditions.push(eq(incidents.tecnico_id, req.user!.userId));
-    }
-
-    if (start) {
-      conditions.push(gte(incidents.created_at, colombiaDayStart(start)));
-    }
-    if (end) {
-      conditions.push(lte(incidents.created_at, colombiaDayEnd(end)));
-    }
+    // Los mismos filtros de la tabla: el Excel trae lo mismo que se ve en pantalla
+    const conditions = condicionesDeFiltro(q, req.user!);
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -607,10 +738,27 @@ export async function exportIncidents(
       commentsByIncident.set(comment.incident_id, list);
     }
 
-    const result = allIncidents.map((inc) => ({
-      ...inc,
-      comments: commentsByIncident.get(inc.id) || [],
-    }));
+    // Nombres y roles de quien lo resolvió y del desarrollador que lo tomó (para Analítica: área y "Resuelto por")
+    const idsPersonas = [
+      ...new Set(allIncidents.flatMap((inc) => [inc.cerrado_por, inc.atendido_por_id]).filter((v): v is string => !!v)),
+    ];
+    const personas = idsPersonas.length > 0
+      ? await db.select({ id: users.id, nombre: users.nombre, rol: users.rol }).from(users).where(inArray(users.id, idsPersonas))
+      : [];
+    const personaPorId = new Map(personas.map((p) => [p.id, p]));
+
+    const result = allIncidents.map((inc) => {
+      const cerrador = inc.cerrado_por ? personaPorId.get(inc.cerrado_por) : undefined;
+      const resueltoPorDesarrollo = inc.estado === "resuelto" && cerrador?.rol === "desarrollador";
+      return {
+        ...inc,
+        // Área: Desarrollo si el área lo tiene ahora o lo resolvió; si no, TI (los devueltos cuentan como TI)
+        area: inc.en_area_desarrollo || resueltoPorDesarrollo ? "Desarrollo" : "TI",
+        resuelto_por: cerrador ? (cerrador.rol === "desarrollador" ? `Área de Desarrollo: ${cerrador.nombre}` : cerrador.nombre) : null,
+        atendido_por_nombre: inc.atendido_por_id ? personaPorId.get(inc.atendido_por_id)?.nombre ?? null : null,
+        comments: commentsByIncident.get(inc.id) || [],
+      };
+    });
 
     res.json({
       items: result,
@@ -639,6 +787,21 @@ export async function getAgentes(
   } catch (error) {
     logger.error("Get agentes error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al listar agentes" });
+  }
+}
+
+/** GET /incidents/desarrolladores — para el filtro "Desarrollador" del admin (incluye inactivos: hay historial) */
+export async function getDesarrolladores(_req: Request, res: Response): Promise<void> {
+  try {
+    const lista = await db
+      .select({ id: users.id, nombre: users.nombre })
+      .from(users)
+      .where(and(eq(users.rol, "desarrollador"), isNull(users.deleted_at)))
+      .orderBy(users.nombre);
+    res.json(lista);
+  } catch (error) {
+    logger.error("Get desarrolladores error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al obtener los desarrolladores" });
   }
 }
 
@@ -697,7 +860,8 @@ export async function getStats(
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const dayExpr = sql`date_trunc('day', ${incidents.created_at})`;
+    // Día en hora de Colombia (created_at se guarda en UTC)
+    const dayExpr = sql`date_trunc('day', (${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`;
 
     const timelineRows = await db
       .select({
@@ -773,24 +937,34 @@ export async function getStats(
       .sort((a, b) => b.total - a.total);
 
     const statusCounts = {
+      abiertos: 0,
       pendientes: 0,
       enProceso: 0,
       resueltos: 0,
     };
     for (const row of statusRows) {
-      if (row.estado === "pendiente") statusCounts.pendientes += row.total;
+      if (row.estado === "abierto") statusCounts.abiertos += row.total;
+      else if (row.estado === "pendiente") statusCounts.pendientes += row.total;
       else if (row.estado === "en_proceso") statusCounts.enProceso += row.total;
       else if (row.estado === "resuelto") statusCounts.resueltos += row.total;
     }
-        // ── NUEVO: Tickets por técnico (para gráfica circular) ──
+    // Quién atiende: el técnico, o en Desarrollo el NOMBRE de quien lo tomó (o lo resolvió) marcado "(Desarrollo)".
+    // Igual que la columna "TI / Desarrollo" del Excel y el PDF.
+    const responsable = sql<string>`CASE WHEN ${incidents.en_area_desarrollo} THEN COALESCE(
+      (SELECT u.nombre FROM users u WHERE u.id = COALESCE(${incidents.atendido_por_id}, ${incidents.cerrado_por})) || ' (Desarrollo)',
+      'Área de Desarrollo (sin tomar)'
+    ) ELSE ${incidents.agente} END`;
+    const tieneResponsable = or(eq(incidents.en_area_desarrollo, true), and(isNotNull(incidents.agente), ne(incidents.agente, "")));
+
+        // ── NUEVO: Tickets por técnico / desarrollador (para gráfica circular) ──
     const tecnicoRows = await db
       .select({
-        agente: incidents.agente,
+        agente: responsable,
         total: sql<number>`count(*)::int`,
       })
       .from(incidents)
-      .where(and(whereClause, isNotNull(incidents.agente), ne(incidents.agente, "")))
-      .groupBy(incidents.agente)
+      .where(and(whereClause, tieneResponsable))
+      .groupBy(responsable)
       .orderBy(sql`count(*) desc`);
 
     const ticketsPorTecnico = tecnicoRows.map((row) => ({
@@ -801,7 +975,7 @@ export async function getStats(
     // ── NUEVO: Tiempo promedio de resolución por técnico ──
     const tiempoRows = await db
       .select({
-        agente: incidents.agente,
+        agente: responsable,
         promedioHoras: sql<string>`ROUND(AVG(EXTRACT(EPOCH FROM (${incidents.fecha_cierre} - ${incidents.created_at})) / 3600)::numeric, 1)`,
         totalResueltos: sql<number>`count(*)::int`,
       })
@@ -810,9 +984,9 @@ export async function getStats(
         whereClause,
         eq(incidents.estado, "resuelto"),
         isNotNull(incidents.fecha_cierre),
-        isNotNull(incidents.agente),
+        tieneResponsable,
       ))
-      .groupBy(incidents.agente)
+      .groupBy(responsable)
       .orderBy(sql`count(*) desc`);
 
     const tiempoPorTecnico = tiempoRows.map((row) => ({
@@ -824,7 +998,7 @@ export async function getStats(
         // ── Horas pico por franjas de atención (hora de Colombia) ──
     // Mañana 6:00 a. m. a 12:00 p. m., tarde 12:00 p. m. a 6:00 p. m.,
     // noche 6:00 p. m. a 8:30 p. m. Lo demás cuenta como "Fuera de horario".
-    const horaLocal = sql`(${incidents.created_at} AT TIME ZONE 'America/Bogota')::time`;
+    const horaLocal = sql`((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')::time`;
     const franjaRows = await db
       .select({
         franja: sql<string>`CASE
@@ -851,15 +1025,15 @@ export async function getStats(
         // ── NUEVO: Top 5 momentos más concurridos (día + hora) ──
     const momentosRows = await db
       .select({
-        fecha: sql<string>`to_char(${incidents.created_at} AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
-        hora: sql<number>`EXTRACT(HOUR FROM ${incidents.created_at} AT TIME ZONE 'America/Bogota')::int`,
+        fecha: sql<string>`to_char((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
+        hora: sql<number>`EXTRACT(HOUR FROM (${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')::int`,
         total: sql<number>`count(*)::int`,
       })
       .from(incidents)
       .where(whereClause)
       .groupBy(
-        sql`to_char(${incidents.created_at} AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
-        sql`EXTRACT(HOUR FROM ${incidents.created_at} AT TIME ZONE 'America/Bogota')`
+        sql`to_char((${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')`,
+        sql`EXTRACT(HOUR FROM (${incidents.created_at} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`
       )
       .orderBy(sql`count(*) desc`)
       .limit(5);
@@ -896,19 +1070,24 @@ export async function unreadCount(
   try {
     const conditions = [
       isNull(incidents.deleted_at),
-      eq(incidents.estado, "pendiente") // Contamos los que están pendientes
     ];
 
     // Si es Admin, cuenta los no vistos por el admin
     if (req.user!.rol === "admin") {
+      // Los que llegaron (Abiertos) y el admin no ha visto
+      conditions.push(eq(incidents.estado, "abierto"));
       conditions.push(eq(incidents.visto_por_admin, false));
     } 
     // Si es Técnico, cuenta los que tiene asignados a él
     else if (req.user!.rol === "tecnico") {
+      // Sus tickets activos (al asignar pasan a En proceso, así que se cuentan todos los no resueltos)
       conditions.push(eq(incidents.tecnico_id, req.user!.userId));
+      conditions.push(ne(incidents.estado, "resuelto"));
     } 
     // Si es un usuario normal, cuenta los suyos propios
     else {
+      // Sus reportes que nadie ha tomado todavía
+      conditions.push(eq(incidents.estado, "abierto"));
       conditions.push(eq(incidents.user_id, req.user!.userId));
     }
 
@@ -934,7 +1113,7 @@ export async function markSeen(
       .set({ visto_por_admin: true })
       .where(and(
         eq(incidents.visto_por_admin, false),
-        eq(incidents.estado, "pendiente"),
+        eq(incidents.estado, "abierto"),
         isNull(incidents.deleted_at)
       ));
 
@@ -945,30 +1124,7 @@ export async function markSeen(
   }
 }
 
-export async function deleteIncident(
-  req: Request,
-  res: Response
-): Promise<void> {
-  try {
-    const { id } = req.params as { id: string };
-
-    const [deleted] = await db
-      .update(incidents)
-      .set({ deleted_at: new Date() })
-      .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
-      .returning();
-
-    if (!deleted) {
-      res.status(404).json({ error: "Incidente no encontrado" });
-      return;
-    }
-
-    res.json({ message: "Incidente eliminado", id: deleted.id });
-  } catch (error) {
-    logger.error("Delete incident error", { error: (error as Error).message });
-    res.status(500).json({ error: "Error al eliminar el incidente" });
-  }
-}export async function updateComment(
+export async function updateComment(
   req: Request,
   res: Response
 ): Promise<void> {
@@ -1004,7 +1160,7 @@ export async function deleteIncident(
       .limit(1);
 
     const autorActual = user?.nombre || req.user!.documento;
-    const esAdmin = isAdminRole(req.user!.rol);
+        const esAdmin = req.user!.rol === "admin";
 
     if (comment.autor !== autorActual && !esAdmin) {
       res.status(403).json({ error: "Solo puedes editar tus propios comentarios" });
@@ -1021,5 +1177,74 @@ export async function deleteIncident(
   } catch (error) {
     logger.error("Update comment error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al editar el comentario" });
+  }
+}
+
+/**
+ * POST /incidents/:id/reabrir
+ * Reabre un ticket resuelto. Pueden: el admin, o quien lo resolvió (técnico o desarrollador).
+ * Vuelve a En proceso con el mismo responsable. La solución NO se borra:
+ * al resolver de nuevo aparece escrita para editarla sobre el mismo texto.
+ */
+export async function reabrirIncident(req: Request, res: Response): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const user = req.user!;
+
+    const [ticket] = await db
+      .select({ estado: incidents.estado, cerrado_por: incidents.cerrado_por })
+      .from(incidents)
+      .where(and(eq(incidents.id, id), isNull(incidents.deleted_at)))
+      .limit(1);
+
+    if (!ticket) {
+      res.status(404).json({ error: "Incidente no encontrado" });
+      return;
+    }
+    if (ticket.estado !== "resuelto") {
+      res.status(400).json({ error: "Solo se puede reabrir un ticket resuelto" });
+      return;
+    }
+    if (user.rol !== "admin" && ticket.cerrado_por !== user.userId) {
+      res.status(403).json({ error: "Solo el administrador o quien resolvió el ticket puede reabrirlo" });
+      return;
+    }
+
+    const [quien] = await db.select({ nombre: users.nombre }).from(users).where(eq(users.id, user.userId)).limit(1);
+    const nombre = quien?.nombre || "Soporte";
+
+    const reabierto = await db.transaction(async (tx) => {
+      // El "estado = resuelto" en el where evita que dos personas lo reabran al mismo tiempo
+      const [fila] = await tx
+        .update(incidents)
+        .set({ estado: "en_proceso", cerrado_por: null, fecha_cierre: null, updated_at: new Date() })
+        .where(and(eq(incidents.id, id), eq(incidents.estado, "resuelto"), isNull(incidents.deleted_at)))
+        .returning();
+      if (!fila) return null;
+
+      await tx.insert(incidentComments).values([
+        // Nota interna: quién lo reabrió (el punto no la ve)
+        { incident_id: id, autor: nombre, autor_id: user.userId, texto: "Reabrió el ticket", tipo: "nota_interna", interno: true },
+        // Aviso para el punto, sin nombres
+        {
+          incident_id: id,
+          autor: "Soporte",
+          autor_id: null,
+          texto: "Tu ticket fue reabierto. Seguimos atendiendo tu caso.",
+          tipo: "aviso",
+          interno: false,
+        },
+      ]);
+      return fila;
+    });
+
+    if (!reabierto) {
+      res.status(409).json({ error: "El ticket cambió mientras lo reabrías. Recarga e intenta de nuevo." });
+      return;
+    }
+    res.json(reabierto);
+  } catch (error) {
+    logger.error("Reabrir ticket error", { error: (error as Error).message });
+    res.status(500).json({ error: "Error al reabrir el ticket" });
   }
 }

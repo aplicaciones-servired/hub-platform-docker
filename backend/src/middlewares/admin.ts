@@ -12,3 +12,24 @@ export function adminOnly(req: Request, res: Response, next: NextFunction): void
 
   next();
 }
+
+/** Admin, técnico o desarrollador (el equipo de soporte). El punto no entra. */
+export function equipoOnly(req: Request, res: Response, next: NextFunction): void {
+  const rol = req.user?.rol;
+  if (!rol || (!isAdminRole(rol) && rol !== "desarrollador")) {
+    res.status(403).json({ error: "Acceso denegado." });
+    return;
+  }
+
+  next();
+}
+
+/** Solo el administrador (el técnico no entra). Ej: gestión de usuarios. */
+export function soloAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (req.user?.rol !== "admin") {
+    res.status(403).json({ error: "Acceso denegado. Solo el administrador puede hacer esto." });
+    return;
+  }
+
+  next();
+}

@@ -15,7 +15,7 @@ import Animated, {
   Easing,
 } from "react-native-reanimated";
 import SubmenuItem from "./SubmenuItem";
-import { CATEGORIAS } from "../constants/categorias";
+import { GRUPOS } from "../constants/categorias";
 
 
 if (
@@ -33,7 +33,7 @@ interface MenuOption {
 const MENU_OPTIONS: MenuOption[] = [
   {
     label: "Reportar incidente",
-    subItems: CATEGORIAS.map((c) => ({ label: c.label })),
+    subItems: GRUPOS.map((g) => ({ label: g.titulo })),
   },
   { label: "Preguntas frecuentes" },
 ];

@@ -65,6 +65,16 @@ describe("createUserSchema", () => {
     expect(result.rol).toBe("admin");
   });
 
+    it("accepts rol desarrollador", () => {
+    const result = createUserSchema.parse({
+      documento: "12345678",
+      nombre: "Dev User",
+      contrasena: "password",
+      rol: "desarrollador",
+    });
+    expect(result.rol).toBe("desarrollador");
+  });
+
   it("trims documento and nombre", () => {
     const result = createUserSchema.parse({
       documento: " 12345678 ",

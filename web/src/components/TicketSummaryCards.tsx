@@ -1,4 +1,4 @@
-import { Ticket, AlertCircle, Loader, CheckCircle } from "lucide-react";
+import { Ticket, AlertCircle, Loader, CheckCircle, Inbox } from "lucide-react";
 
 interface SummaryCard {
   icon: typeof Ticket;
@@ -10,6 +10,7 @@ interface SummaryCard {
 
 interface TicketSummaryCardsProps {
   total: number;
+  abiertos: number;
   pendientes: number;
   enProceso: number;
   resueltos: number;
@@ -18,6 +19,7 @@ interface TicketSummaryCardsProps {
 
 export default function TicketSummaryCards({
   total,
+  abiertos,
   pendientes,
   enProceso,
   resueltos,
@@ -32,9 +34,9 @@ export default function TicketSummaryCards({
       iconColor: "#25207E",
     },
     {
-      icon: AlertCircle,
-      title: "Pendientes",
-      value: loading ? "..." : pendientes.toLocaleString(),
+      icon: Inbox,
+      title: "Abiertos",
+      value: loading ? "..." : abiertos.toLocaleString(),
       iconBg: "bg-red-100",
       iconColor: "#DC2626",
     },
@@ -46,6 +48,13 @@ export default function TicketSummaryCards({
       iconColor: "#25207E",
     },
     {
+      icon: AlertCircle,
+      title: "Pendientes",
+      value: loading ? "..." : pendientes.toLocaleString(),
+      iconBg: "bg-violet-100",
+      iconColor: "#7C3AED",
+    },
+    {
       icon: CheckCircle,
       title: "Resueltos",
       value: loading ? "..." : resueltos.toLocaleString(),
@@ -55,7 +64,7 @@ export default function TicketSummaryCards({
   ];
 
   return (
-    <div className="grid grid-cols-4 gap-4 mb-7">
+    <div className="grid grid-cols-5 gap-4 mb-7">
       {cards.map((card) => (
         <div
           key={card.title}

@@ -223,7 +223,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       .where(eq(users.id, user.id));
 
     // Validar rol según scope
-    if (scope === "admin" && user.rol !== "admin" && user.rol !== "tecnico") {
+    if (scope === "admin" && user.rol !== "admin" && user.rol !== "tecnico" && user.rol !== "desarrollador") {
       res.status(403).json({ error: "No tienes permisos para acceder al panel administrativo" });
       return;
     }

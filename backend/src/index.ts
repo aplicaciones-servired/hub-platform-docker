@@ -7,6 +7,7 @@ import helmet from "helmet";
 import morgan from "morgan";
 import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
+import { claveDeLimite } from "./lib/limites";
 import { ZodError } from "zod";
 import { csrfProtection } from "./middlewares/csrf";
 import { requestId } from "./middlewares/requestId";
@@ -100,13 +101,14 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(csrfProtection);
 
-// Límite de llamadas por IP. En una oficina varias personas comparten la misma IP
-// y el panel hace muchas llamadas (Analítica, notificaciones cada 30 s), así que
-// 100 por minuto se llenaba rápido. El inicio de sesión tiene su propia protección
+// Límite de llamadas: por PERSONA si tiene sesión, por IP si no (ver lib/limites.ts).
+// El panel hace muchas llamadas (Analítica, notificaciones cada 30 s) y la app del punto
+// se actualiza sola cada 15 s. El inicio de sesión tiene su propia protección
 // (bloqueo de la cuenta tras varios intentos fallidos).
 const globalLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 1000,
+  keyGenerator: claveDeLimite,
   standardHeaders: true,
   legacyHeaders: false,
   // La revisión de conexión de la app y de Docker no cuenta para el límite
@@ -192,6 +194,17 @@ app.use(
     }
 
     // Multer file upload errors
+    // Cuerpo con JSON mal escrito o demasiado grande: es un error de quien envía, no del servidor
+    const tipoError = (err as Error & { type?: string }).type;
+    if (tipoError === "entity.parse.failed") {
+      res.status(400).json({ error: "El cuerpo de la solicitud no es un JSON válido", requestId: req.requestId });
+      return;
+    }
+    if (tipoError === "entity.too.large") {
+      res.status(413).json({ error: "La solicitud es demasiado grande", requestId: req.requestId });
+      return;
+    }
+
     if (err.name === "MulterError") {
       logger.warn(`Upload error: ${err.message}`, { requestId: req.requestId });
       res.status(400).json({ error: "Error al subir el archivo (tipo o tamaño no permitido)", requestId: req.requestId });

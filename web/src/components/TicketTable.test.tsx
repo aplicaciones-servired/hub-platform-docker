@@ -98,4 +98,48 @@ describe("TicketTable", () => {
     expect(screen.getByText("#TK-1")).toBeInTheDocument();
     expect(screen.getByText("#TK-2")).toBeInTheDocument();
   });
+
+  describe("ticket resuelto: Acciones", () => {
+    const resuelto = [{ ...mockTickets[0], id: "r1", estado: "Resuelto", agente: "Técnico Uno" }];
+    const tecnicos = [
+      { id: "t1", nombre: "Técnico Uno", documento: "200" },
+      { id: "t2", nombre: "Técnico Dos", documento: "400" },
+    ];
+    const abrir = (fila: Record<string, unknown>) => {
+      render(
+        <TicketTable
+          tickets={[{ ...resuelto[0], ...fila }]}
+          onStatusChange={vi.fn()}
+          onViewDetail={vi.fn()}
+          onAssignAgent={vi.fn()}
+          onReabrir={vi.fn()}
+          technicians={tecnicos}
+          canAssign
+        />
+      );
+      fireEvent.click(screen.getByText("Acciones"));
+    };
+
+    it("no muestra la lista de técnicos; quien puede reabrir ve el aviso y el botón Reabrir", () => {
+      abrir({ canReopen: true });
+      expect(screen.queryByText("Asignar a un técnico")).not.toBeInTheDocument();
+      expect(screen.queryByText("Técnico Dos")).not.toBeInTheDocument();
+      expect(screen.getByText(/primero reábrelo/)).toBeInTheDocument();
+      expect(screen.getByText("Reabrir ticket")).toBeInTheDocument();
+    });
+
+    it("un técnico que no lo resolvió solo ve 'Ver detalle'", () => {
+      abrir({ canReopen: false });
+      expect(screen.queryByText("Asignar a un técnico")).not.toBeInTheDocument();
+      expect(screen.queryByText("Reabrir ticket")).not.toBeInTheDocument();
+      expect(screen.queryByText(/primero reábrelo/)).not.toBeInTheDocument();
+      expect(screen.getByText(/Ver detalle/)).toBeInTheDocument();
+    });
+
+    it("un ticket que no está resuelto sí muestra la lista de técnicos", () => {
+      abrir({ estado: "En Proceso", canReopen: false });
+      expect(screen.getByText("Asignar a un técnico")).toBeInTheDocument();
+      expect(screen.getByText("Técnico Dos")).toBeInTheDocument();
+    });
+  });
 });

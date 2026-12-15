@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { eq, ne, and, sql, ilike, or, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../../db";
-import { incidents, users } from "../../db/schema";
+import { incidents, users, incidentAsignaciones } from "../../db/schema";
 import { escapeLike } from "../../lib/like";
 import { isUniqueViolation } from "../../lib/pg";
 import { logger } from "../../lib/logger";
@@ -77,7 +77,7 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
     const conditions: ReturnType<typeof eq>[] = [isNull(users.deleted_at)];
 
     if (rol) {
-      conditions.push(eq(users.rol, rol as "admin" | "user" | "tecnico" | "asesor"));
+      conditions.push(eq(users.rol, rol as "admin" | "user" | "tecnico" | "asesor" | "desarrollador"));
     }
 
     if (search) {
@@ -136,6 +136,7 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
         user: countsMap.user ?? 0,
         tecnico: countsMap.tecnico ?? 0,
         asesor: countsMap.asesor ?? 0,
+        desarrollador: countsMap.desarrollador ?? 0,
       },
     });
   } catch (error) {
@@ -367,11 +368,25 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
     }
 
     await db.transaction(async (tx) => {
-      if (targetUser.rol === "tecnico") {
-        await tx
+      if (targetUser.rol === "tecnico" || targetUser.rol === "desarrollador") {
+        const liberados = await tx
           .update(incidents)
           .set({ tecnico_id: null, updated_at: new Date() })
-          .where(eq(incidents.tecnico_id, id));
+          .where(eq(incidents.tecnico_id, id))
+          .returning({ id: incidents.id });
+
+        // Historial: anotar que cada ticket quedó sin asignar
+        if (liberados.length > 0) {
+          await tx.insert(incidentAsignaciones).values(
+            liberados.map((t) => ({
+              incident_id: t.id,
+              de_usuario_id: id,
+              a_usuario_id: null,
+              asignado_por_id: req.user!.userId,
+              tipo: "desasignacion",
+            }))
+          );
+        }
       }
 
       await tx

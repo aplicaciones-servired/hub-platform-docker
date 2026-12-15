@@ -10,6 +10,10 @@ const pool = new Pool({
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
   statement_timeout: 30000, // una query colgada no acapara el pool (max 10)
+  // Las fechas se guardan en columnas "timestamp" SIN zona horaria. Si PostgreSQL está en hora de
+  // Colombia (pasa en Windows), guardaba la hora local y el backend la leía como UTC: todo salía
+  // corrido 5 horas. Con la conexión siempre en UTC se guarda igual en cualquier servidor.
+  options: "-c timezone=UTC",
   allowExitOnIdle: true,
 });
 

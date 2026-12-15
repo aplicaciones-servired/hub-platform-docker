@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ClipboardList, CheckCircle, Clock, Activity, User } from "lucide-react";
+import { ClipboardList, CheckCircle, Clock, Activity, User, Inbox } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   TrafficChart,
@@ -18,6 +18,7 @@ import AnalyticsFilters, { type FilterPreset } from "@/components/AnalyticsFilte
 import { api } from "@/lib/api";
 import { logger } from "@/lib/logger";
 import { formatDateRange, getDateRange } from "@/lib/utils";
+import { esDeDesarrollo } from "@/lib/responsable";
 import type { KpiResponse } from "@hub/shared/types/api";
 
 function ChartSkeleton() {
@@ -27,12 +28,15 @@ function ChartSkeleton() {
 }
 
 export default function AnalyticsPage() {
-  const [filter, setFilter] = useState<FilterPreset>("30d");
+  // Abre con todo el historial: Rango desde el primer ticket hasta hoy
+  const [filter, setFilter] = useState<FilterPreset>("custom");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const fetchIdRef = useRef(0);
   const [appliedRange, setAppliedRange] = useState<{ start: string; end: string } | null>(null);
+  // El rango de "todo el historial" (primer ticket → hoy), para volver a él al cancelar
+  const [rangoTodo, setRangoTodo] = useState<{ start: string; end: string } | null>(null);
   
   const [metrics, setMetrics] = useState<{ icon: LucideIcon; title: string; value: string; desc: string }[]>([]);
   const [areaData, setAreaData] = useState<AreaDataPoint[]>([]);
@@ -81,8 +85,9 @@ export default function AnalyticsPage() {
         const kpis = kpiResult.value;
         setMetrics([
           { icon: ClipboardList, title: "Incidentes Reportados", value: kpis.totalIncidentes.toLocaleString(), desc: "Total de incidentes registrados" },
-          { icon: Clock, title: "Pendientes", value: kpis.pendientes.toLocaleString(), desc: "A la espera de asignación" },
+          { icon: Inbox, title: "Abiertos", value: (kpis.abiertos ?? 0).toLocaleString(), desc: "Sin responsable todavía" },
           { icon: Activity, title: "En Proceso", value: kpis.enProceso.toLocaleString(), desc: "Siendo atendidos actualmente" },
+          { icon: Clock, title: "Pendientes", value: kpis.pendientes.toLocaleString(), desc: "En espera (marcados a mano)" },
           { icon: CheckCircle, title: "Resueltos", value: kpis.resueltos.toLocaleString(), desc: "Cerrados exitosamente" },
         ]);
       } else {
@@ -105,6 +110,7 @@ export default function AnalyticsPage() {
         if (stats.statusCounts) {
           setStatusData([{
             name: agente || "General",
+            abiertos: stats.statusCounts.abiertos ?? 0,
             pendientes: stats.statusCounts.pendientes,
             enProceso: stats.statusCounts.enProceso,
             resueltos: stats.statusCounts.resueltos,
@@ -123,9 +129,28 @@ export default function AnalyticsPage() {
     }).finally(() => setChartsLoading(false));
   }, []);
 
+  // Al entrar: Rango desde el día del primer ticket hasta hoy (todo el historial).
+  // No se guarda el filtro: al salir de Analítica y volver, abre otra vez con todo.
   useEffect(() => {
-    const range = getDateRange("30d");
-    fetchData(range.start, range.end);
+    const hoy = getDateRange("today").end;
+    api
+      .get<{ primerTicket?: string | null }>("/dashboard/kpis")
+      .then((data) => {
+        const desde = data.primerTicket && data.primerTicket <= hoy ? data.primerTicket : hoy;
+        const todo = { start: desde, end: hoy };
+        setRangoTodo(todo);
+        setStartDate(todo.start);
+        setEndDate(todo.end);
+        setAppliedRange(todo);
+        setFilter("custom");
+        fetchData(todo.start, todo.end);
+      })
+      .catch(() => {
+        // Si no se pudo saber el primer ticket, abre como antes: últimos 30 días
+        const range = getDateRange("30d");
+        setFilter("30d");
+        fetchData(range.start, range.end);
+      });
   }, [fetchData]);
 
   const handleFilterChange = useCallback((newFilter: FilterPreset) => {
@@ -164,14 +189,20 @@ export default function AnalyticsPage() {
   }, [startDate, endDate, selectedAgente, fetchData]);
 
   const handleCancelRange = useCallback(() => {
-    const range = getDateRange("30d");
     setShowDatePicker(false);
+    // Si ya había un rango aplicado (por ejemplo, todo el historial), se queda ese
+    if (appliedRange) {
+      setFilter("custom");
+      setStartDate(appliedRange.start);
+      setEndDate(appliedRange.end);
+      return;
+    }
+    const range = getDateRange("30d");
     setFilter("30d");
-    setAppliedRange(null);
     setStartDate(range.start);
     setEndDate(range.end);
     fetchData(range.start, range.end, selectedAgente);
-  }, [selectedAgente, fetchData]);
+  }, [appliedRange, selectedAgente, fetchData]);
 
   const filterLabels: Record<FilterPreset, string> = {
     today: "Hoy",
@@ -181,8 +212,9 @@ export default function AnalyticsPage() {
     custom: "Rango personalizado",
   };
 
+  const esTodo = !!(appliedRange && rangoTodo && appliedRange.start === rangoTodo.start && appliedRange.end === rangoTodo.end);
   const subtitle = appliedRange
-    ? `Rango: ${formatDateRange(appliedRange.start, appliedRange.end)}`
+    ? `${esTodo ? "Todo el historial" : "Rango"}: ${formatDateRange(appliedRange.start, appliedRange.end)}`
     : `Resumen de soporte corporativo — ${filterLabels[filter]}.`;
 
   return (
@@ -320,10 +352,10 @@ export default function AnalyticsPage() {
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl p-6">
           <div className="mb-5">
             <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 font-inter">
-               Tickets por Técnico
+               Tickets por Técnico / Desarrollador
             </h3>
             <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400 font-inter">
-              Carga de trabajo por Tecnico
+              Carga de trabajo de cada persona (los de Desarrollo en naranja)
             </p>
           </div>
           {chartsLoading ? <ChartSkeleton /> : <TecnicoPieChart data={tecnicoData} />}
@@ -334,17 +366,17 @@ export default function AnalyticsPage() {
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 mb-6">
         <div className="mb-5">
           <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 font-inter">
-             Tiempo Promedio de Resolución por Técnico
+             Tiempo Promedio de Resolución por Técnico / Desarrollador
           </h3>
           <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400 font-inter">
-            Cuánto se demora cada técnico en cerrar un caso
+            Cuánto se demora cada persona en cerrar un caso
           </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-[#F8F8FC] dark:bg-gray-800">
-                <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Técnico</th>
+                <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">TI / Desarrollo</th>
                 <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Tickets Resueltos</th>
                 <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Tiempo Promedio</th>
               </tr>
@@ -357,7 +389,7 @@ export default function AnalyticsPage() {
               ) : (
                 tiempoTecnicoData.map((t: any) => (
                   <tr key={t.agente} className="border-t border-gray-100 dark:border-gray-700">
-                    <td className="px-3 py-2 text-sm font-medium text-gray-800 dark:text-gray-100">{t.agente}</td>
+                    <td className={`px-3 py-2 text-sm font-medium ${esDeDesarrollo(t.agente) ? "text-orange-600" : "text-gray-800 dark:text-gray-100"}`}>{t.agente}</td>
                     <td className="px-3 py-2 text-sm text-gray-600">{t.totalResueltos}</td>
                     <td className="px-3 py-2 text-sm text-[#25207E] font-semibold">
                       {t.promedioHoras >= 1 ? `${t.promedioHoras} h` : `${Math.round(t.promedioHoras * 60)} min`}
@@ -377,17 +409,21 @@ export default function AnalyticsPage() {
             Incidentes por Estado
           </h3>
           <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400 font-inter">
-            {selectedAgente ? `Técnico: ${selectedAgente}` : "Todos los técnicos"} — Pendientes, en proceso y resueltos
+            {selectedAgente ? `Técnico: ${selectedAgente}` : "Todos los técnicos"} — Abiertos, en proceso, pendientes y resueltos
           </p>
         </div>
         <div className="flex items-center gap-6 mb-4">
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-sm bg-[#3B82F6]" />
-            <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">Pendientes</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">Abiertos</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-sm bg-[#F59E0B]" />
             <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">En Proceso</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-sm bg-[#8B5CF6]" />
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-inter">Pendientes</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-sm bg-[#22C55E]" />
@@ -398,4 +434,4 @@ export default function AnalyticsPage() {
       </div>
     </div>
   );
-}
+}

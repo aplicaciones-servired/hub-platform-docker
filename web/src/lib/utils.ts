@@ -55,13 +55,15 @@ export function formatDateRange(start: string, end: string): string {
 }
 
 export const ESTADO_LABELS: Record<string, string> = {
+  abierto: "Abierto",
   pendiente: "Pendiente",
   en_proceso: "En Proceso",
   resuelto: "Resuelto",
 };
 
 export const ESTADO_COLORS: Record<string, string> = {
-  pendiente: "#3B82F6",
+  abierto: "#3B82F6",
+  pendiente: "#8B5CF6",
   en_proceso: "#F59E0B",
   resuelto: "#22C55E",
 };
@@ -114,6 +116,9 @@ export function getDateRange(filter: string): { start: string; end: string } {
       start = toDateKey(d);
       break;
     }
+        case "all":
+      // "Todos": sin filtro de fecha, muestra todos los tickets
+      return { start: "", end: "" };
     default: {
       const d = new Date(now);
       d.setDate(d.getDate() - 30);

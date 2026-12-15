@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2, RotateCcw, Hand, LogOut } from "lucide-react";
 import { STATUS_ACTION_COLORS } from "@/lib/styles";
 import { formatTicketId } from "@/lib/utils";
 
@@ -22,7 +22,14 @@ interface TicketRow {
   fechaCierre: string | null;
   agente?: string | null;
   tecnico_id?: string | null;
+  enAreaDesarrollo?: boolean;
+  devueltoDesarrollo?: boolean;
+  atendidoPor?: string | null;
+  // Área de Desarrollo: ¿lo tomó el usuario actual? y técnico que lo envió
+  tomadoPorMi?: boolean;
+  tecnicoEnvioId?: string | null;
   canChangeStatus?: boolean;
+  canReopen?: boolean;
 }
 
 const STATUS_BADGES: Record<string, string> = {
@@ -35,9 +42,18 @@ const STATUS_BADGES: Record<string, string> = {
 interface TicketTableProps {
   tickets: TicketRow[];
   onStatusChange: (ticketId: string, newStatus: string, comentario?: string) => void;
-  onViewDetail: (ticketId: string) => void;
+  onViewDetail: (ticketId: string, desdeAcciones?: boolean) => void;
   onAssignAgent: (ticketId: string, technicianId: string | null) => void;
   onResolve?: (ticketId: string) => void;
+  onSendToDesarrollo?: (ticketId: string, motivo: string) => void;
+  modoDesarrollo?: boolean;
+  onDevolver?: (ticketId: string, motivo: string, tecnicoId: string) => void;
+  onReabrir?: (ticketId: string) => void;
+  onTomar?: (ticketId: string) => void;
+  onSoltar?: (ticketId: string) => void;
+  // Volver desde el detalle: reabre las Acciones de este ticket
+  reabrirAccionesDe?: string | null;
+  onAccionesReabiertas?: () => void;
   technicians?: Technician[];
   canAssign?: boolean;
   canChangeStatus?: boolean;
@@ -59,6 +75,19 @@ function ActionMenu({
   onViewDetail,
   onAssignAgent,
   onResolve,
+  enAreaDesarrollo,
+  onSendToDesarrollo,
+  modoDesarrollo,
+  onDevolver,
+  canReopen,
+  onReabrir,
+  atendidoPor,
+  tomadoPorMi,
+  tecnicoEnvioId,
+  onTomar,
+  onSoltar,
+  abrirAhora,
+  onAbierto,
 }: {
   ticketId: string;
   currentStatus: string;
@@ -70,14 +99,39 @@ function ActionMenu({
   techniciansLoading: boolean;
   techniciansError: boolean;
   onStatusChange: (id: string, status: string, comentario?: string) => void;
-  onViewDetail: (id: string) => void;
+  onViewDetail: (id: string, desdeAcciones?: boolean) => void;
   onAssignAgent: (id: string, technicianId: string | null) => void;
   onResolve?: (id: string) => void;
+  enAreaDesarrollo?: boolean;
+  onSendToDesarrollo?: (id: string, motivo: string) => void;
+  modoDesarrollo?: boolean;
+  onDevolver?: (id: string, motivo: string, tecnicoId: string) => void;
+  canReopen?: boolean;
+  onReabrir?: (id: string) => void;
+  atendidoPor?: string | null;
+  tomadoPorMi?: boolean;
+  tecnicoEnvioId?: string | null;
+  onTomar?: (id: string) => void;
+  onSoltar?: (id: string) => void;
+  abrirAhora?: boolean;
+  onAbierto?: () => void;
 }) {
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   const [comentario, setComentario] = useState("");
   const [open, setOpen] = useState(false);
+    const [showMotivo, setShowMotivo] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [showDevolver, setShowDevolver] = useState(false);
+  const [tecnicoDevolver, setTecnicoDevolver] = useState("");
+
+  // Al volver desde el detalle (flecha), se reabren estas Acciones
+  useEffect(() => {
+    if (abrirAhora) {
+      setOpen(true);
+      onAbierto?.();
+    }
+  }, [abrirAhora, onAbierto]);
 
   const statusOptions = [
     { label: "Pendiente", value: "pendiente", icon: Clock, color: STATUS_ACTION_COLORS.pendiente },
@@ -86,7 +140,8 @@ function ActionMenu({
   ];
 
     const safeStatus = 
-    (currentStatus === "Abierto" || currentStatus === "Pendiente") ? "pendiente"
+    currentStatus === "Abierto" ? "abierto"
+    : currentStatus === "Pendiente" ? "pendiente"
     : currentStatus === "En Proceso" ? "en_proceso"
     : "resuelto";
 
@@ -128,16 +183,170 @@ function ActionMenu({
             <div className="p-5 space-y-5">
               <button
                 onClick={() => {
-                  onViewDetail(ticketId);
+                  onViewDetail(ticketId, true);
                   setOpen(false);
                 }}
                 className="w-full flex items-center justify-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200"
               >
                 <Eye size={16} />
-                Ver detalle
+                Ver detalle y Seguimiento
               </button>
 
-              {canAssign && (
+              {/* Reabrir: solo tickets resueltos, y solo el admin o quien lo resolvió */}
+              {safeStatus === "resuelto" && canReopen && onReabrir && (
+                <button
+                  onClick={() => {
+                    onReabrir(ticketId);
+                    setOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 py-2.5 text-sm font-medium text-amber-700"
+                >
+                  <RotateCcw size={16} />
+                  Reabrir ticket
+                </button>
+              )}
+
+              
+              {/* Área de Desarrollo: sin asignar → Tomar; de otro → solo se ve quién lo tiene */}
+              {modoDesarrollo && enAreaDesarrollo && safeStatus !== "resuelto" && !atendidoPor && onTomar && (
+                <button
+                  onClick={() => {
+                    onTomar(ticketId);
+                    setOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 py-2.5 text-sm font-medium text-blue-700"
+                >
+                  <Hand size={16} />
+                  Tomar ticket
+                </button>
+              )}
+              {modoDesarrollo && enAreaDesarrollo && safeStatus !== "resuelto" && atendidoPor && !tomadoPorMi && (
+                <p className="rounded-lg bg-gray-50 dark:bg-gray-800 p-3 text-center text-sm text-gray-600 dark:text-gray-300">
+                  Este ticket lo tiene <strong>{atendidoPor}</strong>
+                </p>
+              )}
+
+              {/* Admin: quitarle el ticket a un desarrollador que no puede seguir */}
+              {!modoDesarrollo && enAreaDesarrollo && safeStatus !== "resuelto" && atendidoPor && onSoltar && (
+                <button
+                  onClick={() => {
+                    onSoltar(ticketId);
+                    setOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-gray-50 py-2.5 text-sm font-medium text-gray-700"
+                >
+                  <LogOut size={16} />
+                  Quitarle el ticket a {atendidoPor}
+                </button>
+              )}
+
+              {/* Área de Desarrollo: resolver, devolver o soltar (solo quien lo tomó) */}
+              {modoDesarrollo && enAreaDesarrollo && safeStatus !== "resuelto" && tomadoPorMi && (
+                <section className="space-y-2">
+                  <button
+                    onClick={() => {
+                      onResolve?.(ticketId);
+                      setOpen(false);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 rounded-lg border border-green-200 bg-green-50 py-2.5 text-sm font-medium text-green-700"
+                  >
+                    <CheckCircle size={16} />
+                    Marcar como resuelto
+                  </button>
+
+                  {onDevolver && !showDevolver && (
+                    <button
+                      onClick={() => {
+                        // Preselecciona el técnico que lo envió, si sigue en la lista
+                        const envio = technicians.some((t) => t.id === tecnicoEnvioId) ? tecnicoEnvioId! : "";
+                        setTecnicoDevolver(envio);
+                        setShowDevolver(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 rounded-lg border border-orange-200 bg-orange-50 py-2.5 text-sm font-medium text-orange-700"
+                    >
+                      Devolver ticket
+                    </button>
+                  )}
+
+                  {onDevolver && showDevolver && (
+                    <div className="rounded-lg border border-orange-200 bg-orange-50 p-3">
+                      <p className="text-xs font-semibold text-orange-900 mb-2">
+                        ¿A qué técnico se lo devuelves? (Obligatorio)
+                      </p>
+                      {techniciansError ? (
+                        <p className="mb-3 text-xs text-red-600">No se pudo cargar la lista de técnicos. Cierra y vuelve a abrir.</p>
+                      ) : (
+                        <select
+                          value={tecnicoDevolver}
+                          onChange={(e) => setTecnicoDevolver(e.target.value)}
+                          disabled={techniciansLoading}
+                          className="mb-3 w-full rounded border p-2 text-sm outline-none dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+                        >
+                          <option value="">{techniciansLoading ? "Cargando técnicos..." : "Elige un técnico"}</option>
+                          {technicians.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.nombre}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <p className="text-xs font-semibold text-orange-900 mb-2">
+                        ¿Por qué lo devuelves? (Obligatorio)
+                      </p>
+                      <textarea
+                        value={motivo}
+                        onChange={(e) => setMotivo(e.target.value)}
+                        className="w-full h-20 p-2 rounded border text-sm outline-none resize-none dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+                        placeholder="Ej: No es un error del sistema, es del equipo físico"
+                      />
+                      <div className="flex justify-end gap-2 mt-2">
+                        <button
+                          onClick={() => {
+                            setShowDevolver(false);
+                            setMotivo("");
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-200 rounded"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          onClick={() => {
+                            onDevolver(ticketId, motivo.trim(), tecnicoDevolver);
+                            setShowDevolver(false);
+                            setMotivo("");
+                            setOpen(false);
+                          }}
+                          disabled={motivo.trim().length < 3 || !tecnicoDevolver}
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-orange-600 rounded disabled:opacity-40"
+                        >
+                          Devolver
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {onSoltar && !showDevolver && (
+                    <button
+                      onClick={() => {
+                        onSoltar(ticketId);
+                        setOpen(false);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-gray-50 py-2.5 text-sm font-medium text-gray-700"
+                    >
+                      <LogOut size={16} />
+                      Soltar ticket (para que otro lo tome)
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {/* Resuelto: cerrado. No se asigna ni se quita el técnico hasta reabrirlo */}
+              {canAssign && safeStatus === "resuelto" && canReopen && (
+                <p className="rounded-lg bg-gray-50 dark:bg-gray-800 p-3 text-center text-xs text-gray-500 dark:text-gray-400 font-inter">
+                  Este ticket está resuelto. Para asignarlo a otro técnico, primero reábrelo.
+                </p>
+              )}
+              {canAssign && safeStatus !== "resuelto" && (
                 <section>
                   <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
                     <UserPlus size={16} />
@@ -160,10 +369,8 @@ function ActionMenu({
                       {technicians.map((technician) => (
                         <button
                           key={technician.id}
-                          onClick={() => {
-                            onAssignAgent(ticketId, technician.id);
-                            setOpen(false);
-                          }}
+                          // No se cierra: el cuadro sigue abierto y muestra el técnico nuevo
+                          onClick={() => onAssignAgent(ticketId, technician.id)}
                           className="flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-[#EEEDF8] dark:hover:bg-gray-800"
                         >
                           <span>
@@ -181,38 +388,78 @@ function ActionMenu({
                   )}
                   {currentTecnicoId && (
                     <button
-                      onClick={() => {
-                        onAssignAgent(ticketId, null);
-                        setOpen(false);
-                      }}
+                      onClick={() => onAssignAgent(ticketId, null)}
                       className="mt-2 text-xs font-medium text-red-600 hover:underline"
                     >
                       Quitar asignación
                     </button>
                   )}
+
+
+                  {/* Área de Desarrollo: se envía al equipo, nunca a un desarrollador por nombre */}
+                  {onSendToDesarrollo && !enAreaDesarrollo && (
+                    <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50 dark:bg-teal-950/30 dark:border-teal-800 p-3">
+                      {!showMotivo ? (
+                        <button
+                          onClick={() => setShowMotivo(true)}
+                          className="flex w-full items-center gap-2 text-sm font-medium text-teal-800 dark:text-teal-200"
+                        >
+                          <Code2 size={16} />
+                          Área de Desarrollo
+                        </button>
+                      ) : (
+                        <div>
+                          <p className="text-xs font-semibold text-teal-900 dark:text-teal-100 mb-2">
+                            ¿Por qué lo envías al Área de Desarrollo? (Obligatorio)
+                          </p>
+                          <textarea
+                            value={motivo}
+                            onChange={(e) => setMotivo(e.target.value)}
+                            className="w-full h-20 p-2 rounded border text-sm outline-none resize-none dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+                            placeholder="Ej: El aplicativo muestra un error al facturar"
+                          />
+                          <div className="flex justify-end gap-2 mt-2">
+                            <button
+                              onClick={() => {
+                                setShowMotivo(false);
+                                setMotivo("");
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-200 rounded"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              onClick={() => {
+                                onSendToDesarrollo(ticketId, motivo.trim());
+                                setShowMotivo(false);
+                                setMotivo("");
+                                setOpen(false);
+                              }}
+                              disabled={motivo.trim().length < 3}
+                              className="px-3 py-1.5 text-xs font-medium text-white bg-teal-600 rounded disabled:opacity-40"
+                            >
+                              Enviar al Área de Desarrollo
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                 </section>
               )}
 
-             {canChangeStatus && (
+             {canChangeStatus && safeStatus !== "resuelto" && (
                 <section>
                   <h3 className="mb-2 text-sm font-semibold text-gray-800 dark:text-gray-100">Cambiar estado</h3>
 
                   {!showCommentInput ? (
                     <div className="flex flex-wrap gap-2">
                     {statusOptions
-  .filter((option) => {
-    if ((safeStatus === "en_proceso" || safeStatus === "resuelto") && option.value === "pendiente") {
-      return false;
-    }
-    return option.value !== safeStatus;
-  })
+  // "Abierto" no se elige a mano: lo pone el sistema cuando nadie tiene el ticket
+  .filter((option) => option.value !== safeStatus)
   .map((option) => {
     const Icon = option.icon;
-    const isReabrir = safeStatus === "resuelto" && option.value === "en_proceso";
-    const buttonLabel = isReabrir ? "Reabrir Ticket" : option.label;
-    // Si es "Reabrir Ticket", envía "pendiente" en lugar de "en_proceso"
-    const targetStatus = isReabrir ? "pendiente" : option.value;
-
     return (
       <button
         key={option.value}
@@ -220,28 +467,17 @@ function ActionMenu({
           if (option.value === "resuelto" && onResolve) {
             onResolve(ticketId);
           } else {
-            onStatusChange(ticketId, targetStatus);
+            onStatusChange(ticketId, option.value);
           }
           setOpen(false);
         }}
         className={`flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm ${option.color}`}
       >
         <Icon size={14} />
-        {buttonLabel}
+        {option.label}
       </button>
     );
   })}
-                      {/* BOTÓN DE SEGUIMIENTO */}
-                      <button
-                        onClick={() => {
-                          setPendingStatus(safeStatus);
-                          setShowCommentInput(true);
-                        }}
-                        className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-300"
-                      >
-                        <MessageSquare size={14} />
-                        Agregar Seguimiento
-                      </button>
                     </div>
                   ) : (
                     <div className="mt-2 p-3 border rounded-lg bg-gray-50 dark:bg-gray-800">
@@ -302,6 +538,14 @@ export default function TicketTable({
   onViewDetail,
   onAssignAgent,
   onResolve,
+    onSendToDesarrollo,
+      modoDesarrollo = false,
+  onDevolver,
+  onReabrir,
+  onTomar,
+  onSoltar,
+  reabrirAccionesDe,
+  onAccionesReabiertas,
   technicians = [],
   canAssign = false,
   canChangeStatus = false,
@@ -311,7 +555,7 @@ export default function TicketTable({
   return (
     <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl overflow-visible">
       <div className="grid grid-cols-[90px_minmax(150px,1fr)_120px_110px_140px_100px_100px_90px] bg-[#EEF2FF] dark:bg-gray-800 px-5">
-        {["ID TICKET", "ASUNTO", "TIPO", "SOLICITANTE", "ESTADO", "ASIGNADO A", "CREADO", "CIERRE", "ACCIONES"].map(
+        {["ID TICKET", "ASUNTO", "TIPO", "SOLICITANTE", "ESTADO", modoDesarrollo ? "ATENDIDO POR" : "ASIGNADO A", "CREADO", "CIERRE", "ACCIONES"].map(
           (col) => (
             <div
               key={col}
@@ -369,12 +613,55 @@ export default function TicketTable({
           </div>
 
           <div className="py-3 px-2">
-            <span
-              className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter"
-              title={ticket.agente || "Sin asignar"}
-            >
-              {ticket.agente || "Sin asignar"}
-            </span>
+            {modoDesarrollo ? (
+              ticket.enAreaDesarrollo ? (
+                ticket.atendidoPor ? (
+                  <span className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter" title={ticket.atendidoPor}>
+                    {ticket.atendidoPor}
+                  </span>
+                ) : (
+                  <span className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter">
+                    Sin asignar
+                  </span>
+                )
+              ) : (
+                <span className="inline-block px-2 py-[3px] rounded-full text-[11px] font-semibold font-inter bg-gray-100 text-gray-600">
+                  {ticket.devueltoDesarrollo ? "Devuelto" : "Fuera del área"}
+                </span>
+              )
+            ) : ticket.enAreaDesarrollo ? (
+              // En el Área de Desarrollo: el admin ve si un desarrollador ya lo tomó
+              <span className="flex flex-col items-start gap-0.5">
+                <span
+                  className="block max-w-full truncate text-[12px] font-semibold text-orange-600 dark:text-orange-400 font-inter"
+                  title={ticket.atendidoPor || "Área de Desarrollo"}
+                >
+                  {ticket.atendidoPor || "Área de Desarrollo"}
+                </span>
+                <span className="text-[11px] text-gray-500 dark:text-gray-400 font-inter">
+                  {ticket.atendidoPor ? "Desarrollo" : "Sin tomar"}
+                </span>
+              </span>
+            ) : ticket.devueltoDesarrollo ? (
+              // Devuelto por Desarrollo: el técnico que lo recibió y la marca
+              <span className="flex flex-col items-start gap-1">
+                {ticket.agente && (
+                  <span className="block max-w-full truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter" title={ticket.agente}>
+                    {ticket.agente}
+                  </span>
+                )}
+                <span className="inline-block px-2 py-[3px] rounded-full text-[11px] font-semibold font-inter bg-orange-100 text-orange-700">
+                  Devuelto
+                </span>
+              </span>
+            ) : (
+              <span
+                className="block truncate text-[12px] text-gray-700 dark:text-gray-300 font-inter"
+                title={ticket.agente || "Sin asignar"}
+              >
+                {ticket.agente || "Sin asignar"}
+              </span>
+            )}
           </div>
 
           <div className="py-3 px-2">
@@ -404,6 +691,19 @@ export default function TicketTable({
               onViewDetail={onViewDetail}
               onAssignAgent={onAssignAgent}
               onResolve={onResolve}
+                            enAreaDesarrollo={ticket.enAreaDesarrollo}
+              onSendToDesarrollo={onSendToDesarrollo}
+                            modoDesarrollo={modoDesarrollo}
+              onDevolver={onDevolver}
+              canReopen={ticket.canReopen}
+              onReabrir={onReabrir}
+              atendidoPor={ticket.atendidoPor}
+              tomadoPorMi={ticket.tomadoPorMi}
+              tecnicoEnvioId={ticket.tecnicoEnvioId}
+              onTomar={onTomar}
+              onSoltar={onSoltar}
+              abrirAhora={reabrirAccionesDe === ticket.id}
+              onAbierto={onAccionesReabiertas}
             />
           </div>
         </div>
