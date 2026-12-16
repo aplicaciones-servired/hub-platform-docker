@@ -10,6 +10,17 @@ export const loginSchema = z.object({
 });
 
 
+// Cambiar mi propia contraseña (admin, técnico y desarrollador): pide la actual
+export const cambiarMiContrasenaSchema = z
+  .object({
+    contrasenaActual: z.string().min(1, "Escribe tu contraseña actual"),
+    contrasenaNueva: z.string().min(8, "Mínimo 8 caracteres").max(100),
+  })
+  .refine((d) => d.contrasenaActual !== d.contrasenaNueva, {
+    message: "La contraseña nueva debe ser diferente a la actual",
+    path: ["contrasenaNueva"],
+  });
+
 export const registerSchema = z.object({
   documento: z
     .string()
