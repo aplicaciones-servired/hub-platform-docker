@@ -1,12 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, HelpCircle, UserPlus } from "lucide-react";
+import { Bell, HelpCircle, KeyRound, UserPlus } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { logger } from "@/lib/logger";
 import { hasFullAccess } from "@/lib/utils";
 import HelpModal from "./HelpModal";
+import CambiarMiContrasenaModal from "./CambiarMiContrasenaModal";
 
 interface TopbarProps {
   userName?: string;
@@ -18,6 +19,9 @@ export default function Topbar({ userName, userRol, userDocumento }: TopbarProps
   const esSoloDesarrollador =
     userRol === "desarrollador" &&
     !hasFullAccess({ rol: userRol, documento: userDocumento });
+  // Admin, técnico y desarrollador pueden cambiar SU PROPIA contraseña (la de otros solo el admin, en Gestión de Usuarios)
+  const puedeCambiarSuContrasena = userRol === "admin" || userRol === "tecnico" || userRol === "desarrollador";
+  const [showCambiarContrasena, setShowCambiarContrasena] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const isUsers = pathname === "/dashboard/users";
@@ -82,6 +86,19 @@ export default function Topbar({ userName, userRol, userDocumento }: TopbarProps
           <span className="hidden sm:inline text-[13px] font-semibold text-gray-700 dark:text-gray-200 font-inter">
             {esSoloDesarrollador ? "Área de Desarrollo" : "User"} - {userName || "xxxxxx"}
           </span>
+
+          {puedeCambiarSuContrasena && (
+            <button
+              onClick={() => setShowCambiarContrasena(true)}
+              title="Cambiar mi contraseña"
+              aria-label="Cambiar mi contraseña"
+              className="bg-none border-none cursor-pointer p-2 rounded-lg"
+            >
+              <KeyRound size={20} className="text-gray-500 dark:text-gray-400" strokeWidth={2} />
+            </button>
+          )}
+
+          {showCambiarContrasena && <CambiarMiContrasenaModal onClose={() => setShowCambiarContrasena(false)} />}
 
           {isUsers && (
             <button
