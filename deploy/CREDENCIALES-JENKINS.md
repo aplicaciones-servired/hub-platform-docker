@@ -24,6 +24,7 @@ las imágenes ahí mismo y `docker compose` las levanta por tag, sin `push` ni
 | `hub-jwt-secret` | Secret text | Firma de los JWT (>= 32 chars) | `openssl rand -hex 32` |
 | `hub-jwt-refresh-secret` | Secret text | Firma de los refresh (**distinto** del anterior) | `openssl rand -hex 32` |
 | `hub-seed-admin-password` | Secret text | Contraseña inicial del admin `123456789` | `openssl rand -hex 16` |
+| `hub-smtp-config` | Secret text (JSON) o Secret file (`.env`) | Configuración SMTP para notificaciones al Área de Desarrollo | JSON o archivo `.env` con `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
 
 Las integraciones opcionales (`EXTERNAL_SYSTEMS_URL`, `EXPO_ACCESS_TOKEN`, y las
 variables SMTP `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`,
@@ -84,6 +85,7 @@ lista completa y su origen:
 | `SEED_ADMIN_PASSWORD` | credencial `hub-seed-admin-password` | sí |
 | `EXTERNAL_SYSTEMS_URL` | preservada del `.env` previa (opcional) | no |
 | `EXPO_ACCESS_TOKEN` | preservada del `.env` previa (opcional) | no |
+| `SMTP_CONFIG_B64` | credencial `hub-smtp-config` (codificada en base64) | no |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `DESARROLLO_NOTIFY_EMAIL` | preservadas del `.env` previa (opcionales; `DESARROLLO_NOTIFY_EMAIL` por defecto `aplicaciones@gruposervired.com.co`) | no |
 | `EXPO_PUBLIC_API_URL` | constante (`/api`) — build arg del PWA | sí |
 | `NEXT_PUBLIC_SUPPORT_WHATSAPP` / `_PHONE` | parámetros del job | sí |

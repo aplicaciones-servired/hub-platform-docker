@@ -247,7 +247,8 @@ pipeline {
                     string(credentialsId: 'hub-s3-access-key',        variable: 'S3_ACCESS_KEY'),
                     string(credentialsId: 'hub-s3-secret-key',        variable: 'S3_SECRET_KEY')
                 ]) {
-                    sh '''#!/bin/bash
+                    script {
+                        def deployScript = '''#!/bin/bash
                         set -euo pipefail
 
                         # 1.0. El directorio de despliegue tiene que existir y ser escribible por
@@ -322,6 +323,15 @@ pipeline {
                         SMTP_FROM="$(read_env "$DEPLOY_DIR/.env" SMTP_FROM)"
                         DESARROLLO_NOTIFY_EMAIL="$(read_env "$DEPLOY_DIR/.env" DESARROLLO_NOTIFY_EMAIL)"
 
+                        SMTP_CONFIG_B64=""
+                        if [ -n "${SMTP_CONFIG_FILE:-}" ] && [ -f "$SMTP_CONFIG_FILE" ]; then
+                            SMTP_CONFIG_B64="$(base64 < "$SMTP_CONFIG_FILE" | tr -d '[:space:]')"
+                        elif [ -n "${SMTP_CONFIG:-}" ]; then
+                            SMTP_CONFIG_B64="$(printf '%s' "$SMTP_CONFIG" | base64 | tr -d '[:space:]')"
+                        else
+                            SMTP_CONFIG_B64="$(read_env "$DEPLOY_DIR/.env" SMTP_CONFIG_B64)"
+                        fi
+
                         APP_VERSION="$IMAGE_TAG" \
                         POSTGRES_USER=hub_admin \
                         IMAGE_NAMESPACE="$IMAGE_NAMESPACE" \
@@ -329,6 +339,7 @@ pipeline {
                         APP_MOBILE_DOMAIN="$APP_MOBILE_DOMAIN" \
                         EXTERNAL_SYSTEMS_URL="$EXTERNAL_SYSTEMS_URL" \
                         EXPO_ACCESS_TOKEN="$EXPO_ACCESS_TOKEN" \
+                        SMTP_CONFIG_B64="$SMTP_CONFIG_B64" \
                         SMTP_HOST="$SMTP_HOST" \
                         SMTP_PORT="$SMTP_PORT" \
                         SMTP_SECURE="$SMTP_SECURE" \
@@ -379,6 +390,20 @@ pipeline {
                             exit 1
                         fi
                     '''
+
+                        def deployStarted = false
+                        try {
+                            withCredentials([string(credentialsId: 'hub-smtp-config', variable: 'SMTP_CONFIG')]) {
+                                deployStarted = true
+                                sh deployScript
+                            }
+                        } catch (Exception e) {
+                            if (deployStarted) { throw e }
+                            withCredentials([file(credentialsId: 'hub-smtp-config', variable: 'SMTP_CONFIG_FILE')]) {
+                                sh deployScript
+                            }
+                        }
+                    }
                 }
             }
         }
