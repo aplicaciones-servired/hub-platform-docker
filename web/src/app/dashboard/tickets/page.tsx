@@ -17,7 +17,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { api } from "@/lib/api";
 import { obtenerTicketsExportacion } from "@/lib/exportar";
 import { logger } from "@/lib/logger";
-import { formatDateShort, formatDescription, getDateRange, isAdminRole, puedeComoAdmin, ESTADO_LABELS } from "@/lib/utils";
+import { formatDateShort, formatDescription, getDateRange, isAdminRole, ESTADO_LABELS } from "@/lib/utils";
 import { getCategoriaLabel } from "@/lib/categorias";
 import { responsableDe } from "@/lib/responsable";
 import type { Incident } from "@hub/shared/types/incident";
@@ -28,10 +28,8 @@ export default function TicketsPage() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const isTechnicianQueue = searchParams.get("view") === "technicians";
-  // El desarrollador con permisos de admin es desarrollador en "Tickets de Desarrollo" y admin en lo demás
-  const esDesarrollador = user?.rol === "desarrollador" && (isTechnicianQueue || !user?.permisosAdmin);
-  const comoAdmin = puedeComoAdmin(user) && !esDesarrollador;
-  const isAdmin = isAdminRole(user?.rol) || comoAdmin;
+  const isAdmin = isAdminRole(user?.rol);
+    const esDesarrollador = user?.rol === "desarrollador";
   const [soloSueltos, setSoloSueltos] = useState(false);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [technicians, setTechnicians] = useState<{ id: string; nombre: string; documento: string }[]>([]);
@@ -107,22 +105,21 @@ export default function TicketsPage() {
       // El desarrollador ve todos los que pasaron por el área (no solo los actuales)
       assignedOnly: isTechnicianQueue && !esDesarrollador ? "true" : undefined,
       sueltos: esDesarrollador && soloSueltos ? "true" : undefined,
-      vista: esDesarrollador ? "desarrollo" : undefined,
       search: debouncedSearch || undefined,
       estado: estadoFilter !== "Todos" ? estadoFilter : undefined,
       // Un tipo exacto manda sobre el grupo completo
       categoria: tipoFilter !== "Todos" ? tipoFilter : undefined,
       grupo: tipoFilter === "Todos" && grupoFilter !== "Todos" ? grupoFilter : undefined,
       asignado: !isTechnicianQueue && asignadoFilter !== "Todos" ? asignadoFilter : undefined,
-      desarrollador: comoAdmin && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
+      desarrollador: user?.rol === "admin" && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
       start: range.start || undefined,
       end: range.end || undefined,
     };
-  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, desarrolladorFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos, comoAdmin]);
+  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, desarrolladorFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos, user?.rol]);
 
   // Lista de desarrolladores para el filtro (solo el admin)
   useEffect(() => {
-    if (!comoAdmin) return;
+    if (user?.rol !== "admin") return;
     api
       .get<{ id: string; nombre: string }[]>("/incidents/desarrolladores")
       .then(setDesarrolladores)
@@ -442,9 +439,9 @@ export default function TicketsPage() {
         atendidoPor: inc.atendido_por_nombre ?? null,
         tomadoPorMi: !!user?.id && inc.atendido_por_id === user.id,
         tecnicoEnvioId: inc.tecnico_envio_id ?? null,
-        canChangeStatus: comoAdmin || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
+        canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
         // Reabrir: el admin, o quien lo resolvió
-        canReopen: comoAdmin || (!!user?.id && inc.cerrado_por === user.id),
+        canReopen: user?.rol === "admin" || (!!user?.id && inc.cerrado_por === user.id),
       }));
     },
     [incidents, user]
@@ -531,7 +528,7 @@ export default function TicketsPage() {
         desarrolladorFilter={desarrolladorFilter}
         desarrolladores={desarrolladores}
         onDesarrolladorChange={
-          comoAdmin
+          user?.rol === "admin"
             ? (v) => {
                 setDesarrolladorFilter(v);
                 setPage(1);
@@ -571,7 +568,7 @@ export default function TicketsPage() {
         onAccionesReabiertas={() => setReabrirAccionesDe(null)}
         onTomar={esDesarrollador ? handleTomar : undefined}
         // Soltar: el desarrollador que lo tiene, o el admin para quitárselo
-        onSoltar={esDesarrollador || comoAdmin ? handleSoltar : undefined}
+        onSoltar={esDesarrollador || user?.rol === "admin" ? handleSoltar : undefined}
         technicians={technicians}
         canAssign={isAdmin}
         techniciansLoading={techniciansLoading}

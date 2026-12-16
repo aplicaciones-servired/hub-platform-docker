@@ -1,5 +1,4 @@
 import { Request, Response } from "express";
-import { tienePermisosAdmin } from "../../lib/permisos";
 import bcrypt from "bcryptjs";
 import { eq, sql, and, isNull, lt, or, ilike } from "drizzle-orm";
 import { db } from "../../db";
@@ -70,8 +69,6 @@ function userResponse(user: typeof users.$inferSelect) {
     documento: user.documento,
     nombre: user.nombre,
     rol: user.rol,
-    // Permisos de administrador por documento (además de su rol)
-    permisosAdmin: tienePermisosAdmin(user.documento),
   };
 }
 
@@ -280,7 +277,7 @@ export async function me(req: Request, res: Response): Promise<void> {
 
     const csrfToken = getOrCreateCsrfToken(req, res);
 
-    res.json({ ...user, permisosAdmin: tienePermisosAdmin(user.documento), csrfToken });
+    res.json({ ...user, csrfToken });
   } catch (error) {
     logger.error("Me error", { error: (error as Error).message });
     res.status(500).json({ error: "Error interno del servidor" });

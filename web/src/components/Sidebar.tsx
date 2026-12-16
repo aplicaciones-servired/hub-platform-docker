@@ -1,5 +1,4 @@
 "use client";
-import { soloDesarrollo } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -53,10 +52,7 @@ interface SidebarProps {
   };
   const navItems =
     user?.rol === "desarrollador"
-      ? // Con permisos de admin: todo el menú del admin + su apartado de desarrollo
-        user.permisosAdmin
-        ? [...NAV_ITEMS, MIS_TICKETS]
-        : [MIS_TICKETS]
+      ? [MIS_TICKETS]
       : user?.rol === "tecnico"
         ? // El técnico no ve Analítica ni Gestión de Usuarios (solo el admin)
           [...NAV_ITEMS.filter((item) => !SOLO_ADMIN.includes(item.path)), MIS_TICKETS]
@@ -68,9 +64,9 @@ interface SidebarProps {
     if (user?.rol !== "tecnico" && user?.rol !== "desarrollador") return;
     const contar = () =>
       Promise.all([
-        api.get<{ total: number }>("/incidents?assignedOnly=true&vista=desarrollo&estado=abierto&limit=1"),
-        api.get<{ total: number }>("/incidents?assignedOnly=true&vista=desarrollo&estado=pendiente&limit=1"),
-        api.get<{ total: number }>("/incidents?assignedOnly=true&vista=desarrollo&estado=en_proceso&limit=1"),
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=abierto&limit=1"),
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=pendiente&limit=1"),
+        api.get<{ total: number }>("/incidents?assignedOnly=true&estado=en_proceso&limit=1"),
       ])
         .then(([a, p, e]) => setMisPendientes((a.total || 0) + (p.total || 0) + (e.total || 0)))
         .catch(() => {});
@@ -102,7 +98,7 @@ interface SidebarProps {
               height={24}
               className="w-auto h-[24px] shrink-0"
             />
-            {!soloDesarrollo(user) && (
+            {user?.rol !== "desarrollador" && (
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300 font-inter whitespace-nowrap">
               Admin Dashboard
             </span>

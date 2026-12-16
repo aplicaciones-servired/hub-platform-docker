@@ -6,7 +6,6 @@ const JWT_SECRET = process.env.JWT_SECRET ?? "";
 
 interface TokenPayload {
   rol?: unknown;
-  permisosAdmin?: unknown;
 }
 
 async function verifyToken(
@@ -56,7 +55,7 @@ export async function middleware(request: NextRequest) {
   // Dashboard exige token admin válido Y rol administrativo en el payload
   // (defensa en profundidad: un user_token copiado a la cookie admin_ no pasa)
     // El desarrollador solo puede estar en "Mis Tickets"
-  if (isDashboard && adminValid && adminPayload?.rol === "desarrollador" && adminPayload?.permisosAdmin !== true) {
+  if (isDashboard && adminValid && adminPayload?.rol === "desarrollador") {
     const enMisTickets =
       pathname === "/dashboard/tickets" &&
       request.nextUrl.searchParams.get("view") === "technicians";
@@ -65,7 +64,7 @@ export async function middleware(request: NextRequest) {
     }
     return NextResponse.next();
   }
-  if (isDashboard && (!adminValid || (!isAdminRol(adminPayload?.rol) && adminPayload?.permisosAdmin !== true))) {
+  if (isDashboard && (!adminValid || !isAdminRol(adminPayload?.rol))) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

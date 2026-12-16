@@ -1,6 +1,5 @@
 "use client";
 
-import { soloDesarrollo } from "@/lib/utils";
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,8 +16,7 @@ export default function DashboardLayout({
   const pathname = usePathname();
 
   // El desarrollador solo puede estar en sus tickets ("Tickets de Desarrollo")
-  // (el desarrollador con permisos de admin entra a todo)
-  const desarrolladorFuera = soloDesarrollo(user) && pathname !== "/dashboard/tickets";
+  const desarrolladorFuera = user?.rol === "desarrollador" && pathname !== "/dashboard/tickets";
   // El técnico no entra a Analítica ni a Gestión de Usuarios: vuelve al Panel de control
   const tecnicoFuera = user?.rol === "tecnico" && SOLO_ADMIN.some((ruta) => pathname.startsWith(ruta));
 
@@ -29,7 +27,7 @@ export default function DashboardLayout({
   }, [user, initializing, router]);
 
   useEffect(() => {
-    if (!soloDesarrollo(user)) return;
+    if (user?.rol !== "desarrollador") return;
     const enSusTickets =
       pathname === "/dashboard/tickets" &&
       new URLSearchParams(window.location.search).get("view") === "technicians";
@@ -53,7 +51,7 @@ export default function DashboardLayout({
     <div className="flex min-h-screen">
       <Sidebar onLogout={logout} />
       <div className="flex-1 flex flex-col ml-[var(--sidebar-width)]">
-        <Topbar userName={user.nombre} userRol={user.rol} permisosAdmin={user.permisosAdmin} />
+        <Topbar userName={user.nombre} userRol={user.rol} />
         <main className="flex-1 pt-[72px]">{children}</main>
       </div>
     </div>

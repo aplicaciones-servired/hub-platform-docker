@@ -1,7 +1,6 @@
 import jwt from "jsonwebtoken";
 import { createHash, randomUUID } from "crypto";
 import { env } from "../config/env";
-import { tienePermisosAdmin } from "./permisos";
 
 export interface JwtPayload {
   userId: string;
@@ -14,8 +13,6 @@ export interface JwtPayload {
   scopeVersion?: number;
   /** ID de la fila en refresh_tokens (solo refresh tokens) */
   jti?: string;
-  /** Permisos de administrador por documento (ADMIN_EXTRA_DOCUMENTOS), además de su rol */
-  permisosAdmin?: boolean;
 }
 
 export type AuthScope = "admin" | "user";
@@ -116,10 +113,8 @@ export function setTokenCookies(
   scope?: AuthScope,
   client?: AuthClient
 ) {
-  // La web usa permisosAdmin del token para mostrar el menú del admin; el backend lo vuelve a calcular en cada petición
-  const conPermisos: JwtPayload = tienePermisosAdmin(payload.documento) ? { ...payload, permisosAdmin: true } : { ...payload, permisosAdmin: undefined };
-  const token = signToken(conPermisos);
-  const { token: refreshToken, jti } = signRefreshToken(conPermisos);
+  const token = signToken(payload);
+  const { token: refreshToken, jti } = signRefreshToken(payload);
 
   const isSecure = res.req.protocol === "https";
   const path = "/";

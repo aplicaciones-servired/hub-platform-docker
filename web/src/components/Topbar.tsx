@@ -10,12 +10,10 @@ import HelpModal from "./HelpModal";
 interface TopbarProps {
   userName?: string;
   userRol?: string;
-  permisosAdmin?: boolean;
 }
 
-export default function Topbar({ userName, userRol, permisosAdmin }: TopbarProps) {
-  // El desarrollador con permisos de admin ve la barra del admin (notificaciones, crear usuario)
-  const esDesarrollador = userRol === "desarrollador" && !permisosAdmin;
+export default function Topbar({ userName, userRol }: TopbarProps) {
+  const esDesarrollador = userRol === "desarrollador";
   const pathname = usePathname();
   const router = useRouter();
   const isUsers = pathname === "/dashboard/users";
