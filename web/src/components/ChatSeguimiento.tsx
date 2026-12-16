@@ -172,13 +172,14 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
           }
           const aLaDerecha = m.lado === "equipo";
           const editable = m.es_mio && m.tipo !== "solicitud" && m.tipo !== "solucion" && chat.puede_escribir;
+          // Cada fondo claro lleva su versión oscura: en modo oscuro el texto gris se vuelve claro (globals.css)
           const estilo = m.interno
-            ? "bg-[#FEF9C3] text-gray-800 border border-[#FDE68A]"
+            ? "bg-[#FEF9C3] text-gray-800 border border-[#FDE68A] dark:bg-yellow-900/40 dark:border-yellow-700"
             : m.tipo === "solucion"
-              ? "bg-white text-gray-800 border-2 border-green-500"
+              ? "bg-white text-gray-800 border-2 border-green-500 dark:bg-gray-800"
               : aLaDerecha
                 ? "bg-[#25207E] text-white"
-                : "bg-white text-gray-800 border border-gray-200";
+                : "bg-white text-gray-800 border border-gray-200 dark:bg-gray-800 dark:border-gray-700";
 
           return (
             <div key={m.id} className={`flex ${aLaDerecha ? "justify-end" : "justify-start"}`}>
@@ -188,9 +189,9 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
                   <span className="font-semibold">{m.autor}</span>
                   {m.tipo === "solicitud" && <span>· Solicitud</span>}
                   {m.interno && <span>· Nota interna</span>}
-                  {m.requiere_respuesta && <span className="text-orange-600 font-semibold">· Pide respuesta</span>}
+                  {m.requiere_respuesta && <span className="text-orange-600 dark:text-orange-400 font-semibold">· Pide respuesta</span>}
                   {m.tipo === "solucion" && (
-                    <span className="flex items-center gap-1 text-green-600 font-semibold">
+                    <span className="flex items-center gap-1 text-green-600 dark:text-green-400 font-semibold">
                       · <CheckCircle2 size={11} /> Solución
                     </span>
                   )}
@@ -203,12 +204,12 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
                         value={textoEditado}
                         onChange={(e) => setTextoEditado(e.target.value)}
                         rows={3}
-                        className="w-full p-2 text-sm rounded border border-gray-300 text-gray-800 resize-none"
+                        className="w-full p-2 text-sm rounded border border-gray-300 text-gray-800 resize-none dark:bg-gray-900 dark:border-gray-600"
                       />
                       <div className="flex justify-end gap-2 mt-2">
                         <button
                           onClick={() => setEditandoId(null)}
-                          className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-gray-200 text-gray-700"
+                          className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-gray-200 text-gray-700 dark:bg-gray-700"
                         >
                           <X size={12} /> Cancelar
                         </button>
@@ -268,7 +269,7 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
           {fotos.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {fotos.map((f, i) => (
-                <span key={i} className="flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-700">
+                <span key={i} className="flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-700 dark:bg-gray-800">
                   {f.name}
                   <button onClick={() => setFotos(fotos.filter((_, j) => j !== i))} aria-label="Quitar foto">
                     <X size={12} />
@@ -329,7 +330,7 @@ export default function ChatSeguimiento({ incidentId }: { incidentId: string }) 
               onClick={() => archivoRef.current?.click()}
               disabled={fotos.length >= MAX_FOTOS}
               title="Adjuntar foto"
-              className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-gray-200 text-gray-600 disabled:opacity-40"
+              className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-gray-200 text-gray-600 disabled:opacity-40 dark:border-gray-700"
             >
               <Camera size={18} />
             </button>
