@@ -207,7 +207,6 @@ async function request<T>(
     // generaliza para no exponer detalles internos al usuario
     const KNOWN_ERRORS = [
       "Documento o contraseña incorrectos",
-      "La contraseña actual no es correcta",
       "Datos inválidos",
       "No autorizado",
       "Token inválido o expirado",

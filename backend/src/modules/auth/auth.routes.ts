@@ -1,8 +1,8 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
-import { register, login, me, refresh, logout, buscarSucursales, cambiarMiContrasena } from "./auth.controller";
+import { register, login, me, refresh, logout, buscarSucursales } from "./auth.controller";
 import { validate } from "../../middlewares/validate";
-import { loginSchema, registerSchema, cambiarMiContrasenaSchema } from "./auth.schema";
+import { loginSchema, registerSchema } from "./auth.schema";
 import { authMiddleware } from "../../middlewares/auth";
 
 const router = Router();
@@ -26,15 +26,6 @@ const refreshLimiter = rateLimit({
 router.post("/register", authLimiter, validate(registerSchema), register);
 router.post("/login", authLimiter, validate(loginSchema), login);
 router.get("/me", authMiddleware, me);
-// Cambiar mi contraseña (admin, técnico y desarrollador; solo la propia): 5 intentos por minuto para que no se pueda adivinar la actual
-const cambiarContrasenaLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 5,
-  message: { error: "Demasiados intentos. Intenta de nuevo en 1 minuto." },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-router.patch("/password", cambiarContrasenaLimiter, authMiddleware, validate(cambiarMiContrasenaSchema), cambiarMiContrasena);
 router.post("/refresh", refreshLimiter, refresh);
 router.post("/logout", refreshLimiter, logout);
 

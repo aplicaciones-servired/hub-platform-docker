@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { tienePermisosAdmin, puedeComoAdmin } from "../../lib/permisos";
+import { tienePermisosAdmin } from "../../lib/permisos";
 import bcrypt from "bcryptjs";
 import { eq, sql, and, isNull, lt, or, ilike } from "drizzle-orm";
 import { db } from "../../db";
@@ -587,65 +587,5 @@ export async function buscarSucursales(req: Request, res: Response): Promise<voi
   } catch (error) {
     logger.error("Buscar sucursales error", { error: (error as Error).message });
     res.status(500).json({ error: "Error al buscar sucursales" });
-  }
-}
-
-/** Roles del dashboard que pueden cambiar SU PROPIA contraseña */
-const ROLES_CAMBIAN_SU_CONTRASENA = ["admin", "tecnico", "desarrollador"];
-
-/**
- * Cambiar MI contraseña (admin, técnico y desarrollador; cada uno solo la suya).
- * - Pide la contraseña actual: si no coincide, no se cambia.
- * - Cierra las demás sesiones abiertas y deja abierta la de quien la cambió.
- * - Si no recuerda la actual, un administrador se la restablece desde Gestión de Usuarios.
- * - Solo cambia la del usuario de la sesión: cambiar la de otros sigue siendo solo del admin.
- *
- * @throws 403 - No es un usuario del dashboard
- * @throws 400 - La contraseña actual no es correcta
- */
-export async function cambiarMiContrasena(req: Request, res: Response): Promise<void> {
-  try {
-    if (!puedeComoAdmin(req.user) && !ROLES_CAMBIAN_SU_CONTRASENA.includes(req.user?.rol ?? "")) {
-      res.status(403).json({ error: "No tienes permisos para cambiar la contraseña desde aquí" });
-      return;
-    }
-    const { contrasenaActual, contrasenaNueva } = req.body as { contrasenaActual: string; contrasenaNueva: string };
-
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.id, req.user!.userId), isNull(users.deleted_at)))
-      .limit(1);
-    if (!user) {
-      res.status(404).json({ error: "Usuario no encontrado" });
-      return;
-    }
-
-    const coincide = await bcrypt.compare(contrasenaActual, user.contrasena);
-    if (!coincide) {
-      // 400 y no 401: un 401 haría que la web cerrara la sesión
-      res.status(400).json({ error: "La contraseña actual no es correcta" });
-      return;
-    }
-
-    const hashed = await bcrypt.hash(contrasenaNueva, 12);
-    const [actualizado] = await db
-      .update(users)
-      .set({ contrasena: hashed, token_version: sql`${users.token_version} + 1` })
-      .where(and(eq(users.id, user.id), isNull(users.deleted_at)))
-      .returning();
-
-    // Las otras sesiones quedan cerradas (token_version subió); a esta se le dan tokens nuevos
-    const scope = req.user!.scope;
-    const client = getClientFromRequest(req);
-    const tokens = setTokenCookies(res, buildJwtPayload(actualizado, scope), scope, client);
-    await persistRefreshSession(actualizado.id, scope, tokens);
-
-    logger.info("Contraseña cambiada por el propio usuario", { userId: user.id });
-    const csrfToken = getOrCreateCsrfToken(req, res);
-    res.json({ message: "Contraseña actualizada", ...(client === "mobile" ? { token: tokens.token } : {}), csrfToken });
-  } catch (error) {
-    logger.error("Cambiar mi contraseña error", { error: (error as Error).message });
-    res.status(500).json({ error: "Error al cambiar la contraseña" });
   }
 }
