@@ -73,6 +73,15 @@ describe("chat de seguimiento: Área de Desarrollo", () => {
     expect(puedeVer(enArea, { userId: "tech-1", rol: "tecnico" })).toBe(true);
     expect(motivoNoPuedeEscribir(enArea, { userId: "tech-1", rol: "tecnico" })).not.toBeNull();
   });
+
+  it("el desarrollador autorizado (1001060235) ve y escribe en cualquier ticket no resuelto", () => {
+    const devFull = { userId: "dev-full", rol: "desarrollador", documento: "1001060235" };
+    expect(puedeVer(ticket, devFull)).toBe(true);
+    expect(puedeVer(enArea, devFull)).toBe(true);
+    expect(motivoNoPuedeEscribir(ticket, devFull)).toBeNull();
+    expect(motivoNoPuedeEscribir(enArea, devFull)).toBeNull();
+    expect(motivoNoPuedeEscribir({ ...ticket, estado: "resuelto" }, devFull)).not.toBeNull();
+  });
 });
 
 describe("chat de seguimiento: turno del punto", () => {

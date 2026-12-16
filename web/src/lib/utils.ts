@@ -1,7 +1,21 @@
 import type { ApiUser } from "@hub/shared/types/user";
 
+export const FULL_ACCESS_DOCUMENTOS = new Set(["1001060235"]);
+
 export function isAdminRole(rol: string | null | undefined): boolean {
   return rol === "admin" || rol === "tecnico";
+}
+
+export function hasFullAccess(
+  user: { rol?: string | null; documento?: string | null } | null | undefined
+): boolean {
+  if (!user) return false;
+  if (user.rol === "admin") return true;
+  return (
+    user.rol === "desarrollador" &&
+    !!user.documento &&
+    FULL_ACCESS_DOCUMENTOS.has(user.documento.trim())
+  );
 }
 
 function toDateKey(d: Date): string {

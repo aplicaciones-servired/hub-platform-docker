@@ -59,6 +59,16 @@ export const env = {
   S3_ACCESS_KEY: process.env.S3_ACCESS_KEY || "",
   S3_SECRET_KEY: process.env.S3_SECRET_KEY || "",
   EXTERNAL_SYSTEMS_URL: process.env.EXTERNAL_SYSTEMS_URL || "",
+  SMTP_HOST: (process.env.SMTP_HOST || "").trim(),
+  SMTP_PORT: parsePort(process.env.SMTP_PORT, 587),
+  SMTP_SECURE: process.env.SMTP_SECURE === "true",
+  SMTP_USER: (process.env.SMTP_USER || "").trim(),
+  SMTP_PASS: process.env.SMTP_PASS || "",
+  SMTP_FROM: (process.env.SMTP_FROM || "").trim(),
+  DESARROLLO_NOTIFY_EMAIL: (
+    process.env.DESARROLLO_NOTIFY_EMAIL || "aplicaciones@gruposervired.com.co"
+  ).trim(),
+  APP_DASHBOARD_URL: (process.env.APP_DASHBOARD_URL || "").trim(),
   ALLOWED_HOSTS: (process.env.ALLOWED_HOSTS || "")
     .split(",")
     .map((h) => h.trim().toLowerCase())

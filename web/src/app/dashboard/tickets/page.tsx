@@ -17,7 +17,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { api } from "@/lib/api";
 import { obtenerTicketsExportacion } from "@/lib/exportar";
 import { logger } from "@/lib/logger";
-import { formatDateShort, formatDescription, getDateRange, isAdminRole, ESTADO_LABELS } from "@/lib/utils";
+import { formatDateShort, formatDescription, getDateRange, isAdminRole, hasFullAccess, ESTADO_LABELS } from "@/lib/utils";
 import { getCategoriaLabel } from "@/lib/categorias";
 import { responsableDe } from "@/lib/responsable";
 import type { Incident } from "@hub/shared/types/incident";
@@ -28,8 +28,10 @@ export default function TicketsPage() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const isTechnicianQueue = searchParams.get("view") === "technicians";
-  const isAdmin = isAdminRole(user?.rol);
-    const esDesarrollador = user?.rol === "desarrollador";
+  const isFullAdmin = hasFullAccess(user);
+  const isAdmin = isAdminRole(user?.rol) || isFullAdmin;
+  const esSoloDesarrollador = user?.rol === "desarrollador" && !isFullAdmin;
+  const enVistaDesarrollo = user?.rol === "desarrollador" && (esSoloDesarrollador || isTechnicianQueue);
   const [soloSueltos, setSoloSueltos] = useState(false);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [technicians, setTechnicians] = useState<{ id: string; nombre: string; documento: string }[]>([]);
@@ -103,28 +105,29 @@ export default function TicketsPage() {
     const range = getDateRange(dateFilter);
     return {
       // El desarrollador ve todos los que pasaron por el área (no solo los actuales)
-      assignedOnly: isTechnicianQueue && !esDesarrollador ? "true" : undefined,
-      sueltos: esDesarrollador && soloSueltos ? "true" : undefined,
+      assignedOnly: isTechnicianQueue && user?.rol !== "desarrollador" ? "true" : undefined,
+      soloDesarrollo: isFullAdmin && enVistaDesarrollo ? "true" : undefined,
+      sueltos: enVistaDesarrollo && soloSueltos ? "true" : undefined,
       search: debouncedSearch || undefined,
       estado: estadoFilter !== "Todos" ? estadoFilter : undefined,
       // Un tipo exacto manda sobre el grupo completo
       categoria: tipoFilter !== "Todos" ? tipoFilter : undefined,
       grupo: tipoFilter === "Todos" && grupoFilter !== "Todos" ? grupoFilter : undefined,
       asignado: !isTechnicianQueue && asignadoFilter !== "Todos" ? asignadoFilter : undefined,
-      desarrollador: user?.rol === "admin" && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
+      desarrollador: isFullAdmin && !enVistaDesarrollo && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
       start: range.start || undefined,
       end: range.end || undefined,
     };
-  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, desarrolladorFilter, dateFilter, isTechnicianQueue, esDesarrollador, soloSueltos, user?.rol]);
+  }, [debouncedSearch, estadoFilter, grupoFilter, tipoFilter, asignadoFilter, desarrolladorFilter, dateFilter, isTechnicianQueue, isFullAdmin, enVistaDesarrollo, soloSueltos, user?.rol]);
 
   // Lista de desarrolladores para el filtro (solo el admin)
   useEffect(() => {
-    if (user?.rol !== "admin") return;
+    if (!isFullAdmin) return;
     api
       .get<{ id: string; nombre: string }[]>("/incidents/desarrolladores")
       .then(setDesarrolladores)
       .catch(() => setDesarrolladores([]));
-  }, [user?.rol]);
+  }, [isFullAdmin]);
 
   const fetchTickets = useCallback(() => {
     setLoading(true);
@@ -439,12 +442,12 @@ export default function TicketsPage() {
         atendidoPor: inc.atendido_por_nombre ?? null,
         tomadoPorMi: !!user?.id && inc.atendido_por_id === user.id,
         tecnicoEnvioId: inc.tecnico_envio_id ?? null,
-        canChangeStatus: user?.rol === "admin" || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
+        canChangeStatus: isFullAdmin || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
         // Reabrir: el admin, o quien lo resolvió
-        canReopen: user?.rol === "admin" || (!!user?.id && inc.cerrado_por === user.id),
+        canReopen: isFullAdmin || (!!user?.id && inc.cerrado_por === user.id),
       }));
     },
-    [incidents, user]
+    [incidents, user, isFullAdmin]
   );
 
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
@@ -455,10 +458,10 @@ export default function TicketsPage() {
       <div className="flex items-start justify-between mb-7">
         <div>
           <h1 className="text-[42px] font-bold text-gray-900 dark:text-white font-inter leading-tight">
-            {esDesarrollador ? "Tickets de Desarrollo" : isTechnicianQueue ? "Mis Tickets" : "Gestión de Tickets"}
+            {enVistaDesarrollo ? "Tickets de Desarrollo" : isTechnicianQueue ? "Mis Tickets" : "Gestión de Tickets"}
           </h1>
           <p className="mt-1.5 text-sm text-[#6B7280] dark:text-gray-400 font-inter max-w-[650px]">
-            {esDesarrollador
+            {enVistaDesarrollo
               ? "Tickets enviados al Área de Desarrollo. Cualquier desarrollador puede atenderlos; el primero que escribe queda como \"Atendido por\"."
               : isTechnicianQueue
               ? isAdmin
@@ -478,7 +481,7 @@ export default function TicketsPage() {
       </div>
 
       {/* Summary Cards */}
-      {isAdmin && (
+      {isAdmin && !enVistaDesarrollo && (
         <TicketSummaryCards
           total={total}
           abiertos={stats.abiertos}
@@ -528,7 +531,7 @@ export default function TicketsPage() {
         desarrolladorFilter={desarrolladorFilter}
         desarrolladores={desarrolladores}
         onDesarrolladorChange={
-          user?.rol === "admin"
+          isFullAdmin && !enVistaDesarrollo
             ? (v) => {
                 setDesarrolladorFilter(v);
                 setPage(1);
@@ -538,7 +541,7 @@ export default function TicketsPage() {
         onExport={isAdmin ? handleExport : undefined}
       />
 
-              {esDesarrollador && (
+              {enVistaDesarrollo && (
         <label className="mb-4 inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
           <input
             type="checkbox"
@@ -560,17 +563,17 @@ export default function TicketsPage() {
         onViewDetail={handleViewDetail}
         onAssignAgent={handleAssignAgent}
         onResolve={handleResolve}
-        onSendToDesarrollo={isAdmin ? handleSendToDesarrollo : undefined}
-                modoDesarrollo={esDesarrollador}
-        onDevolver={esDesarrollador ? handleDevolver : undefined}
+        onSendToDesarrollo={isAdmin && !enVistaDesarrollo ? handleSendToDesarrollo : undefined}
+                modoDesarrollo={enVistaDesarrollo}
+        onDevolver={enVistaDesarrollo ? handleDevolver : undefined}
         onReabrir={handleReabrir}
         reabrirAccionesDe={reabrirAccionesDe}
         onAccionesReabiertas={() => setReabrirAccionesDe(null)}
-        onTomar={esDesarrollador ? handleTomar : undefined}
+        onTomar={enVistaDesarrollo ? handleTomar : undefined}
         // Soltar: el desarrollador que lo tiene, o el admin para quitárselo
-        onSoltar={esDesarrollador || user?.rol === "admin" ? handleSoltar : undefined}
+        onSoltar={enVistaDesarrollo || isFullAdmin ? handleSoltar : undefined}
         technicians={technicians}
-        canAssign={isAdmin}
+        canAssign={isAdmin && !enVistaDesarrollo}
         techniciansLoading={techniciansLoading}
         techniciansError={techniciansError}
       />
@@ -613,7 +616,7 @@ export default function TicketsPage() {
           })()}
           onClose={() => setResolvingTicket(null)}
           onResolved={handleResolved}
-          desdeDesarrollo={esDesarrollador}
+          desdeDesarrollo={enVistaDesarrollo}
           // Si el ticket se reabrió, la solución anterior aparece escrita para editarla
           solucionInicial={incidents.find((inc) => inc.id === resolvingTicket)?.solucion ?? ""}
         />

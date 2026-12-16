@@ -11,6 +11,7 @@ import {
 import { useRouter, usePathname } from "next/navigation";
 import { api, setCsrfToken, setAuthScope } from "@/lib/api";
 import { logger } from "@/lib/logger";
+import { hasFullAccess } from "@/lib/utils";
 import type { AuthUser } from "@hub/shared/types/auth";
 
 interface AuthContextType {
@@ -64,9 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthScope(scope);
         setUser(data.user);
         if (data.csrfToken) setCsrfToken(data.csrfToken);
-        // El desarrollador entra directo a sus tickets; los demás al Panel de Control
+        // El desarrollador entra directo a sus tickets; los demás (y desarrolladores con acceso total) al Panel de Control
         const destinoPanel =
-          data.user.rol === "desarrollador" ? "/dashboard/tickets?view=technicians" : "/dashboard";
+          data.user.rol === "desarrollador" && !hasFullAccess(data.user)
+            ? "/dashboard/tickets?view=technicians"
+            : "/dashboard";
         router.push(scope === "admin" ? destinoPanel : "/user/chat");
       } catch (err) {
         throw err;

@@ -3,10 +3,11 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../../db";
 import { incidents, incidentComments, incidentAsignaciones, users, messages, pushTokens } from "../../db/schema";
 import { logger } from "../../lib/logger";
-import { isAdminRole } from "../../middlewares/admin";
+import { isAdminRole, hasFullAccess } from "../../middlewares/admin";
 import { sendExpoPush } from "./incidents.controller";
 import { TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
 import { avisarAlPunto, codigoCorto } from "./avisos";
+import { notificarCorreoDesarrollo } from "../../lib/mailer";
 
 // Área de Desarrollo (fase 2C).
 // El ticket se envía al ÁREA, nunca a un desarrollador por nombre.
@@ -34,8 +35,11 @@ async function nombreDe(userId: string, porDefecto: string): Promise<string> {
  * ¿Este usuario trabaja el ticket del área? Devuelve null si sí, o el motivo si no.
  * El admin siempre puede; un desarrollador, solo si él lo tomó.
  */
-export function motivoNoTieneElTicket(atendidoPorId: string | null, user: { userId: string; rol: string }): string | null {
-  if (user.rol === "admin") return null;
+export function motivoNoTieneElTicket(
+  atendidoPorId: string | null,
+  user: { userId: string; rol: string; documento?: string }
+): string | null {
+  if (hasFullAccess(user)) return null;
   if (!atendidoPorId) return "Primero toma el ticket";
   if (atendidoPorId !== user.userId) return "Este ticket lo tiene otro desarrollador";
   return null;
@@ -48,7 +52,7 @@ export async function enviarADesarrollo(req: Request, res: Response): Promise<vo
     const user = req.user!;
     const { motivo } = req.body as { motivo: string };
 
-    if (!isAdminRole(user.rol)) {
+    if (!isAdminRole(user.rol) && !hasFullAccess(user)) {
       res.status(403).json({ error: "Solo un administrador o técnico puede enviar tickets al Área de Desarrollo" });
       return;
     }
@@ -122,6 +126,12 @@ export async function enviarADesarrollo(req: Request, res: Response): Promise<vo
       ticketId: id,
       tipo: "escalado",
       texto: `Tu ticket #TK-${codigoCorto(id)} pasó al Área de Desarrollo. Seguimos atendiendo tu caso.`,
+    });
+
+    await notificarCorreoDesarrollo({
+      ticket,
+      motivo,
+      enviadoPor: nombre,
     });
 
     res.json({ message: "Ticket enviado al Área de Desarrollo" });
@@ -384,7 +394,7 @@ export async function soltarTicket(req: Request, res: Response): Promise<void> {
       res.status(400).json({ error: "Este ticket no lo tiene ningún desarrollador" });
       return;
     }
-    if (user.rol === "desarrollador" && ticket.atendido_por_id !== user.userId) {
+    if (user.rol === "desarrollador" && !hasFullAccess(user) && ticket.atendido_por_id !== user.userId) {
       res.status(403).json({ error: "Solo puedes soltar un ticket que tomaste tú" });
       return;
     }

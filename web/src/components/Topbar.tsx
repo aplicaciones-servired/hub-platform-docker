@@ -5,15 +5,19 @@ import { Bell, HelpCircle, UserPlus } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { logger } from "@/lib/logger";
+import { hasFullAccess } from "@/lib/utils";
 import HelpModal from "./HelpModal";
 
 interface TopbarProps {
   userName?: string;
   userRol?: string;
+  userDocumento?: string;
 }
 
-export default function Topbar({ userName, userRol }: TopbarProps) {
-  const esDesarrollador = userRol === "desarrollador";
+export default function Topbar({ userName, userRol, userDocumento }: TopbarProps) {
+  const esSoloDesarrollador =
+    userRol === "desarrollador" &&
+    !hasFullAccess({ rol: userRol, documento: userDocumento });
   const pathname = usePathname();
   const router = useRouter();
   const isUsers = pathname === "/dashboard/users";
@@ -30,11 +34,11 @@ export default function Topbar({ userName, userRol }: TopbarProps) {
   }, []);
 
   useEffect(() => {
-    if (esDesarrollador) return;
+    if (esSoloDesarrollador) return;
     fetchUnread();
     const interval = setInterval(fetchUnread, 30000);
     return () => clearInterval(interval);
-  }, [fetchUnread, esDesarrollador]);
+  }, [fetchUnread, esSoloDesarrollador]);
 
   const handleBellClick = useCallback(() => {
     setUnreadCount(0);
@@ -46,7 +50,7 @@ export default function Topbar({ userName, userRol }: TopbarProps) {
 
       <div className="flex items-center gap-2 sm:gap-5">
         <div className="ml-auto flex items-center gap-3 sm:gap-5">
-                    {!esDesarrollador && (
+                    {!esSoloDesarrollador && (
           <button
             onClick={handleBellClick}
             className="bg-none border-none cursor-pointer relative p-2 rounded-lg"
@@ -62,7 +66,7 @@ export default function Topbar({ userName, userRol }: TopbarProps) {
           </button>
             )}
 
-          {!esDesarrollador && (
+          {!esSoloDesarrollador && (
           <button
             onClick={() => setShowHelp(true)}
             className="bg-none border-none cursor-pointer p-2 rounded-lg"
@@ -76,7 +80,7 @@ export default function Topbar({ userName, userRol }: TopbarProps) {
           <div className="hidden sm:block w-px h-6 bg-gray-200" />
 
           <span className="hidden sm:inline text-[13px] font-semibold text-gray-700 dark:text-gray-200 font-inter">
-            {esDesarrollador ? "Área de Desarrollo" : "User"} - {userName || "xxxxxx"}
+            {esSoloDesarrollador ? "Área de Desarrollo" : "User"} - {userName || "xxxxxx"}
           </span>
 
           {isUsers && (

@@ -8,6 +8,7 @@ import { escapeLike } from "../../lib/like";
 import { isUniqueViolation } from "../../lib/pg";
 import { logger } from "../../lib/logger";
 import { env } from "../../config/env";
+import { hasFullAccess } from "../../middlewares/admin";
 
 const blockerUsers = alias(users, "blocker_users");
 
@@ -15,7 +16,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
   try {
     const { documento, nombre, contrasena, rol } = req.body;
 
-    if (rol === "admin" && req.user!.rol !== "admin") {
+    if (rol === "admin" && !hasFullAccess(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede crear usuarios con rol admin" });
       return;
     }
@@ -216,7 +217,7 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    if (target.rol === "admin" && req.user!.rol !== "admin") {
+    if (target.rol === "admin" && !hasFullAccess(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede restablecer la contraseña de una cuenta admin" });
       return;
     }
@@ -258,12 +259,12 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
       .where(and(eq(users.id, id), isNull(users.deleted_at)))
       .limit(1);
 
-    if (targetUser && targetUser.rol === "admin" && req.user!.rol !== "admin") {
+    if (targetUser && targetUser.rol === "admin" && !hasFullAccess(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede modificar una cuenta de administrador" });
       return;
     }
 
-    if (rol === "admin" && req.user!.rol !== "admin") {
+    if (rol === "admin" && !hasFullAccess(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede otorgar el rol de administrador" });
       return;
     }

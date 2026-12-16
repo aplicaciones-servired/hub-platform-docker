@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { COMPANY_LOGO, COMPANY_NAME } from "@/lib/brand";
 import { useAuth } from "@/contexts/AuthContext";
+import { hasFullAccess } from "@/lib/utils";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 
@@ -43,20 +44,23 @@ interface SidebarProps {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const accesoTotal = hasFullAccess(user);
   // "Mis Tickets": el técnico lo ve además de todo lo demás;
-  // el desarrollador SOLO ve "Mis Tickets". El admin ve todo en "Tickets"
+  // el desarrollador SOLO ve "Mis Tickets", salvo usuarios con acceso total que ven todo + "Tickets de Desarrollo"
   const MIS_TICKETS: NavItem = {
     icon: ClipboardList,
     label: user?.rol === "desarrollador" ? "Tickets de Desarrollo" : "Mis Tickets",
     path: "/dashboard/tickets?view=technicians",
   };
   const navItems =
-    user?.rol === "desarrollador"
+    user?.rol === "desarrollador" && !accesoTotal
       ? [MIS_TICKETS]
-      : user?.rol === "tecnico"
-        ? // El técnico no ve Analítica ni Gestión de Usuarios (solo el admin)
-          [...NAV_ITEMS.filter((item) => !SOLO_ADMIN.includes(item.path)), MIS_TICKETS]
-        : NAV_ITEMS;
+      : user?.rol === "desarrollador" && accesoTotal
+        ? [...NAV_ITEMS, MIS_TICKETS]
+        : user?.rol === "tecnico"
+          ? // El técnico no ve Analítica ni Gestión de Usuarios (solo el admin)
+            [...NAV_ITEMS.filter((item) => !SOLO_ADMIN.includes(item.path)), MIS_TICKETS]
+          : NAV_ITEMS;
 
   // Número al lado de "Mis Tickets": abiertos + pendientes + en proceso asignados al técnico
   const [misPendientes, setMisPendientes] = useState(0);
@@ -98,7 +102,7 @@ interface SidebarProps {
               height={24}
               className="w-auto h-[24px] shrink-0"
             />
-            {user?.rol !== "desarrollador" && (
+            {(user?.rol !== "desarrollador" || accesoTotal) && (
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300 font-inter whitespace-nowrap">
               Admin Dashboard
             </span>

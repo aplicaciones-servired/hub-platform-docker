@@ -25,7 +25,9 @@ las imágenes ahí mismo y `docker compose` las levanta por tag, sin `push` ni
 | `hub-jwt-refresh-secret` | Secret text | Firma de los refresh (**distinto** del anterior) | `openssl rand -hex 32` |
 | `hub-seed-admin-password` | Secret text | Contraseña inicial del admin `123456789` | `openssl rand -hex 16` |
 
-Las dos integraciones opcionales (`EXTERNAL_SYSTEMS_URL`, `EXPO_ACCESS_TOKEN`)
+Las integraciones opcionales (`EXTERNAL_SYSTEMS_URL`, `EXPO_ACCESS_TOKEN`, y las
+variables SMTP `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`,
+`SMTP_FROM`, `DESARROLLO_NOTIFY_EMAIL`)
 **no son credenciales del job**: el pipeline las recupera del `.env` ya
 desplegado, de modo que un valor configurado a mano sobrevive a cada deploy.
 Vacías = módulo deshabilitado. Para cambiarlas, edita `/opt/hub-platform/.env`
@@ -82,6 +84,7 @@ lista completa y su origen:
 | `SEED_ADMIN_PASSWORD` | credencial `hub-seed-admin-password` | sí |
 | `EXTERNAL_SYSTEMS_URL` | preservada del `.env` previa (opcional) | no |
 | `EXPO_ACCESS_TOKEN` | preservada del `.env` previa (opcional) | no |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `DESARROLLO_NOTIFY_EMAIL` | preservadas del `.env` previa (opcionales; `DESARROLLO_NOTIFY_EMAIL` por defecto `aplicaciones@gruposervired.com.co`) | no |
 | `EXPO_PUBLIC_API_URL` | constante (`/api`) — build arg del PWA | sí |
 | `NEXT_PUBLIC_SUPPORT_WHATSAPP` / `_PHONE` | parámetros del job | sí |
 | `APP_VERSION` | sha del commit / parámetro | sí |
