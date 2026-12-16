@@ -24,7 +24,7 @@ las imágenes ahí mismo y `docker compose` las levanta por tag, sin `push` ni
 | `hub-jwt-secret` | Secret text | Firma de los JWT (>= 32 chars) | `openssl rand -hex 32` |
 | `hub-jwt-refresh-secret` | Secret text | Firma de los refresh (**distinto** del anterior) | `openssl rand -hex 32` |
 | `hub-seed-admin-password` | Secret text | Contraseña inicial del admin `123456789` | `openssl rand -hex 16` |
-| `hub-smtp-config` | Secret text (JSON) o Secret file (`.env`) | Configuración SMTP para notificaciones al Área de Desarrollo | JSON o archivo `.env` con `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
+| `hub-smtp-config` | Secret file (`.env`) | Configuración SMTP para notificaciones al Área de Desarrollo | Archivo `.env` con `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
 
 Las integraciones opcionales (`EXTERNAL_SYSTEMS_URL`, `EXPO_ACCESS_TOKEN`, y las
 variables SMTP `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`,

@@ -245,10 +245,10 @@ pipeline {
                     string(credentialsId: 'hub-s3-endpoint',          variable: 'S3_ENDPOINT'),
                     string(credentialsId: 'hub-s3-bucket',            variable: 'S3_BUCKET'),
                     string(credentialsId: 'hub-s3-access-key',        variable: 'S3_ACCESS_KEY'),
-                    string(credentialsId: 'hub-s3-secret-key',        variable: 'S3_SECRET_KEY')
+                    string(credentialsId: 'hub-s3-secret-key',        variable: 'S3_SECRET_KEY'),
+                    file(credentialsId:   'hub-smtp-config',          variable: 'SMTP_CONFIG_FILE')
                 ]) {
-                    script {
-                        def deployScript = '''#!/bin/bash
+                    sh '''#!/bin/bash
                         set -euo pipefail
 
                         # 1.0. El directorio de despliegue tiene que existir y ser escribible por
@@ -326,8 +326,6 @@ pipeline {
                         SMTP_CONFIG_B64=""
                         if [ -n "${SMTP_CONFIG_FILE:-}" ] && [ -f "$SMTP_CONFIG_FILE" ]; then
                             SMTP_CONFIG_B64="$(base64 < "$SMTP_CONFIG_FILE" | tr -d '[:space:]')"
-                        elif [ -n "${SMTP_CONFIG:-}" ]; then
-                            SMTP_CONFIG_B64="$(printf '%s' "$SMTP_CONFIG" | base64 | tr -d '[:space:]')"
                         else
                             SMTP_CONFIG_B64="$(read_env "$DEPLOY_DIR/.env" SMTP_CONFIG_B64)"
                         fi
@@ -390,20 +388,6 @@ pipeline {
                             exit 1
                         fi
                     '''
-
-                        def deployStarted = false
-                        try {
-                            withCredentials([string(credentialsId: 'hub-smtp-config', variable: 'SMTP_CONFIG')]) {
-                                deployStarted = true
-                                sh deployScript
-                            }
-                        } catch (Exception e) {
-                            if (deployStarted) { throw e }
-                            withCredentials([file(credentialsId: 'hub-smtp-config', variable: 'SMTP_CONFIG_FILE')]) {
-                                sh deployScript
-                            }
-                        }
-                    }
                 }
             }
         }
