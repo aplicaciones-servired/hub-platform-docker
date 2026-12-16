@@ -7,6 +7,7 @@ import TicketsTable from "@/components/TicketsTable";
 import UserManagement from "@/components/UserManagement";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { hasFullAccess } from "@/lib/utils";
 import type { Incident } from "@hub/shared/types/incident";
 import type { KpiResponse } from "@hub/shared/types/api";
 
@@ -14,6 +15,7 @@ type IncidentItem = Pick<Incident, "id" | "nombre" | "descripcion" | "urgencia" 
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const isFullAdmin = hasFullAccess(user);
   const [kpis, setKpis] = useState<KpiResponse | null>(null);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [kpiError, setKpiError] = useState(false);
@@ -62,7 +64,7 @@ export default function DashboardPage() {
       {/* Tarjetas: las mismas de Tickets, con el mismo período (todo el historial) para que coincidan */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-500 dark:text-gray-400 font-inter">Todos los tickets (todo el historial)</p>
-        {user?.rol === "admin" && kpis && (
+        {isFullAdmin && kpis && (
           <span className="flex items-center gap-1.5 text-xs font-semibold text-[#25207E] dark:text-indigo-300 font-inter">
             <Users size={14} />
             Usuarios activos: {kpis.usuariosActivos.toLocaleString()}
@@ -83,9 +85,9 @@ export default function DashboardPage() {
       )}
 
       {/* El cuadro de usuarios solo lo ve el admin */}
-      <div className={`grid grid-cols-1 gap-6 items-start ${user?.rol === "admin" ? "lg:grid-cols-2" : ""}`}>
+      <div className={`grid grid-cols-1 gap-6 items-start ${isFullAdmin ? "lg:grid-cols-2" : ""}`}>
         <TicketsTable incidents={incidents} />
-        {user?.rol === "admin" && <UserManagement />}
+        {isFullAdmin && <UserManagement />}
       </div>
     </div>
   );

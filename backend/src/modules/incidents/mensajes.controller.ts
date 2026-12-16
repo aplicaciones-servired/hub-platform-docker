@@ -3,6 +3,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "../../db";
 import { incidents, incidentComments, incidentAsignaciones, users } from "../../db/schema";
 import { logger } from "../../lib/logger";
+import { hasFullAccess, isAdminRole } from "../../middlewares/admin";
 import { avisarMensajeDelEquipo } from "./avisos";
 
 // Chat de seguimiento de un ticket (fase 2B).
@@ -39,7 +40,7 @@ type TicketChat = {
   en_area_desarrollo: boolean;
   atendido_por_id?: string | null;
 };
-type UsuarioChat = { userId: string; rol: string };
+type UsuarioChat = { userId: string; rol: string; documento?: string };
 
 /** Tipo del historial cuando un ticket se envía al Área de Desarrollo */
 export const TIPO_ENVIO_DESARROLLO = "envio_desarrollo";
@@ -61,7 +62,7 @@ export async function pasoPorDesarrollo(incidentId: string): Promise<boolean> {
 
 /** ¿Puede ver el chat de este ticket? */
 export function puedeVer(ticket: TicketChat, user: UsuarioChat, pasoPorElArea = false): boolean {
-  if (user.rol === "admin" || user.rol === "tecnico") return true;
+  if (isAdminRole(user.rol) || hasFullAccess(user)) return true;
   // El Área de Desarrollo ve los tickets que tiene ahora y los que pasaron por ella
   if (user.rol === "desarrollador") return ticket.en_area_desarrollo || pasoPorElArea;
   return ticket.user_id === user.userId;
@@ -70,7 +71,7 @@ export function puedeVer(ticket: TicketChat, user: UsuarioChat, pasoPorElArea = 
 /** ¿Puede escribir? Devuelve null si puede, o el motivo si no puede. */
 export function motivoNoPuedeEscribir(ticket: TicketChat, user: UsuarioChat): string | null {
   if (ticket.estado === "resuelto") return "El ticket está resuelto: el chat está cerrado";
-  if (user.rol === "admin") return null;
+  if (hasFullAccess(user)) return null;
   if (user.rol === "desarrollador") {
     // Solo el desarrollador que tomó el ticket escribe, y mientras esté en el área
     if (!ticket.en_area_desarrollo) return "Este ticket ya no está en el Área de Desarrollo";

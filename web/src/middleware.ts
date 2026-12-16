@@ -6,6 +6,7 @@ const JWT_SECRET = process.env.JWT_SECRET ?? "";
 
 interface TokenPayload {
   rol?: unknown;
+  documento?: unknown;
 }
 
 async function verifyToken(
@@ -28,6 +29,16 @@ async function verifyToken(
 
 function isAdminRol(rol: unknown): boolean {
   return rol === "admin" || rol === "tecnico";
+}
+
+function isFullAccessPayload(payload: TokenPayload | null): boolean {
+  if (!payload) return false;
+  if (payload.rol === "admin") return true;
+  return (
+    payload.rol === "desarrollador" &&
+    typeof payload.documento === "string" &&
+    payload.documento.trim() === "1001060235"
+  );
 }
 
 export async function middleware(request: NextRequest) {
@@ -54,8 +65,8 @@ export async function middleware(request: NextRequest) {
 
   // Dashboard exige token admin válido Y rol administrativo en el payload
   // (defensa en profundidad: un user_token copiado a la cookie admin_ no pasa)
-    // El desarrollador solo puede estar en "Mis Tickets"
-  if (isDashboard && adminValid && adminPayload?.rol === "desarrollador") {
+  // El desarrollador solo puede estar en "Mis Tickets" (salvo usuarios autorizados con acceso total)
+  if (isDashboard && adminValid && adminPayload?.rol === "desarrollador" && !isFullAccessPayload(adminPayload)) {
     const enMisTickets =
       pathname === "/dashboard/tickets" &&
       request.nextUrl.searchParams.get("view") === "technicians";
@@ -64,7 +75,7 @@ export async function middleware(request: NextRequest) {
     }
     return NextResponse.next();
   }
-  if (isDashboard && (!adminValid || !isAdminRol(adminPayload?.rol))) {
+  if (isDashboard && (!adminValid || (!isAdminRol(adminPayload?.rol) && !isFullAccessPayload(adminPayload)))) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

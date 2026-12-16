@@ -314,6 +314,13 @@ pipeline {
                         #    esto: el plugin falla igual si el ID no existe.
                         EXTERNAL_SYSTEMS_URL="$(read_env "$DEPLOY_DIR/.env" EXTERNAL_SYSTEMS_URL)"
                         EXPO_ACCESS_TOKEN="$(read_env "$DEPLOY_DIR/.env" EXPO_ACCESS_TOKEN)"
+                        SMTP_HOST="$(read_env "$DEPLOY_DIR/.env" SMTP_HOST)"
+                        SMTP_PORT="$(read_env "$DEPLOY_DIR/.env" SMTP_PORT)"
+                        SMTP_SECURE="$(read_env "$DEPLOY_DIR/.env" SMTP_SECURE)"
+                        SMTP_USER="$(read_env "$DEPLOY_DIR/.env" SMTP_USER)"
+                        SMTP_PASS="$(read_env "$DEPLOY_DIR/.env" SMTP_PASS)"
+                        SMTP_FROM="$(read_env "$DEPLOY_DIR/.env" SMTP_FROM)"
+                        DESARROLLO_NOTIFY_EMAIL="$(read_env "$DEPLOY_DIR/.env" DESARROLLO_NOTIFY_EMAIL)"
 
                         APP_VERSION="$IMAGE_TAG" \
                         POSTGRES_USER=hub_admin \
@@ -322,6 +329,13 @@ pipeline {
                         APP_MOBILE_DOMAIN="$APP_MOBILE_DOMAIN" \
                         EXTERNAL_SYSTEMS_URL="$EXTERNAL_SYSTEMS_URL" \
                         EXPO_ACCESS_TOKEN="$EXPO_ACCESS_TOKEN" \
+                        SMTP_HOST="$SMTP_HOST" \
+                        SMTP_PORT="$SMTP_PORT" \
+                        SMTP_SECURE="$SMTP_SECURE" \
+                        SMTP_USER="$SMTP_USER" \
+                        SMTP_PASS="$SMTP_PASS" \
+                        SMTP_FROM="$SMTP_FROM" \
+                        DESARROLLO_NOTIFY_EMAIL="$DESARROLLO_NOTIFY_EMAIL" \
                         S3_ENDPOINT="$S3_ENDPOINT" \
                         S3_BUCKET="$S3_BUCKET" \
                         S3_ACCESS_KEY="$S3_ACCESS_KEY" \
