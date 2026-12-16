@@ -3,6 +3,8 @@ export interface AuthUser {
   documento: string;
   nombre: string;
   rol: "user" | "asesor" | "admin" | "tecnico" | "desarrollador";
+  /** Permisos de administrador por documento (ADMIN_EXTRA_DOCUMENTOS), además de su rol */
+  permisosAdmin?: boolean;
 }
 
 export interface LoginInput {

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { eq, and, isNull } from "drizzle-orm";
 import { verifyToken, JwtPayload, extractToken } from "../lib/jwt";
+import { tienePermisosAdmin } from "../lib/permisos";
 import { db } from "../db";
 import { users } from "../db/schema";
 
@@ -27,7 +28,8 @@ export async function authMiddleware(
 
   try {
     const payload = verifyToken(token);
-    req.user = payload;
+    // Los permisos de admin por documento se calculan siempre con la variable actual (no se confía en el token)
+    req.user = { ...payload, permisosAdmin: tienePermisosAdmin(payload.documento) };
 
     const [user] = await db
       .select({

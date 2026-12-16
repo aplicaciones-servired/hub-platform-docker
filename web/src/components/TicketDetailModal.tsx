@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { exportarSeguimiento } from "@/lib/exportarSeguimiento";
 import type { Incident } from "@hub/shared/types/incident";
 import { STATUS_BADGES } from "@/lib/styles";
-import { formatDate, ESTADO_LABELS, formatTicketId } from "@/lib/utils";
+import { formatDate, ESTADO_LABELS, formatTicketId, puedeComoAdmin } from "@/lib/utils";
 import IncidentPhoto from "@/components/IncidentPhoto";
 import ChatSeguimiento from "@/components/ChatSeguimiento";
 
@@ -23,7 +23,7 @@ export default function TicketDetailModal({ incident, onClose, onBack }: TicketD
   const [exportando, setExportando] = useState(false);
   const [errorExport, setErrorExport] = useState("");
   // Exportar el seguimiento: solo el admin y solo cuando el ticket ya está resuelto
-  const puedeExportar = user?.rol === "admin" && incident?.estado === "resuelto";
+  const puedeExportar = puedeComoAdmin(user) && incident?.estado === "resuelto";
 
   const exportar = async () => {
     if (!incident) return;

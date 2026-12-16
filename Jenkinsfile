@@ -314,6 +314,8 @@ pipeline {
                         #    esto: el plugin falla igual si el ID no existe.
                         EXTERNAL_SYSTEMS_URL="$(read_env "$DEPLOY_DIR/.env" EXTERNAL_SYSTEMS_URL)"
                         EXPO_ACCESS_TOKEN="$(read_env "$DEPLOY_DIR/.env" EXPO_ACCESS_TOKEN)"
+                        # Cédulas con permisos de admin además de su rol (se edita a mano en el .env del servidor)
+                        ADMIN_EXTRA_DOCUMENTOS="$(read_env "$DEPLOY_DIR/.env" ADMIN_EXTRA_DOCUMENTOS)"
 
                         APP_VERSION="$IMAGE_TAG" \
                         POSTGRES_USER=hub_admin \
@@ -322,6 +324,7 @@ pipeline {
                         APP_MOBILE_DOMAIN="$APP_MOBILE_DOMAIN" \
                         EXTERNAL_SYSTEMS_URL="$EXTERNAL_SYSTEMS_URL" \
                         EXPO_ACCESS_TOKEN="$EXPO_ACCESS_TOKEN" \
+                        ADMIN_EXTRA_DOCUMENTOS="$ADMIN_EXTRA_DOCUMENTOS" \
                         S3_ENDPOINT="$S3_ENDPOINT" \
                         S3_BUCKET="$S3_BUCKET" \
                         S3_ACCESS_KEY="$S3_ACCESS_KEY" \

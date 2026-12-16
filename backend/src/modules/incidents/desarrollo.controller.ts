@@ -3,7 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../../db";
 import { incidents, incidentComments, incidentAsignaciones, users, messages, pushTokens } from "../../db/schema";
 import { logger } from "../../lib/logger";
-import { isAdminRole } from "../../middlewares/admin";
+import { puedeComoAdmin, puedeComoAdminOTecnico } from "../../lib/permisos";
 import { sendExpoPush } from "./incidents.controller";
 import { TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
 import { avisarAlPunto, codigoCorto } from "./avisos";
@@ -34,8 +34,8 @@ async function nombreDe(userId: string, porDefecto: string): Promise<string> {
  * ¿Este usuario trabaja el ticket del área? Devuelve null si sí, o el motivo si no.
  * El admin siempre puede; un desarrollador, solo si él lo tomó.
  */
-export function motivoNoTieneElTicket(atendidoPorId: string | null, user: { userId: string; rol: string }): string | null {
-  if (user.rol === "admin") return null;
+export function motivoNoTieneElTicket(atendidoPorId: string | null, user: { userId: string; rol: string; documento?: string; permisosAdmin?: boolean }): string | null {
+  if (puedeComoAdmin(user)) return null;
   if (!atendidoPorId) return "Primero toma el ticket";
   if (atendidoPorId !== user.userId) return "Este ticket lo tiene otro desarrollador";
   return null;
@@ -48,7 +48,7 @@ export async function enviarADesarrollo(req: Request, res: Response): Promise<vo
     const user = req.user!;
     const { motivo } = req.body as { motivo: string };
 
-    if (!isAdminRole(user.rol)) {
+    if (!puedeComoAdminOTecnico(user)) {
       res.status(403).json({ error: "Solo un administrador o técnico puede enviar tickets al Área de Desarrollo" });
       return;
     }
@@ -138,7 +138,7 @@ export async function devolverDeDesarrollo(req: Request, res: Response): Promise
     const user = req.user!;
     const { motivo, tecnico_id } = req.body as { motivo: string; tecnico_id: string };
 
-    if (user.rol !== "desarrollador" && user.rol !== "admin") {
+    if (user.rol !== "desarrollador" && !puedeComoAdmin(user)) {
       res.status(403).json({ error: "Solo el Área de Desarrollo puede devolver tickets" });
       return;
     }
@@ -370,7 +370,7 @@ export async function soltarTicket(req: Request, res: Response): Promise<void> {
     const { id } = req.params as { id: string };
     const user = req.user!;
 
-    if (user.rol !== "desarrollador" && user.rol !== "admin") {
+    if (user.rol !== "desarrollador" && !puedeComoAdmin(user)) {
       res.status(403).json({ error: "Solo el Área de Desarrollo o el administrador puede soltar tickets" });
       return;
     }
@@ -384,7 +384,7 @@ export async function soltarTicket(req: Request, res: Response): Promise<void> {
       res.status(400).json({ error: "Este ticket no lo tiene ningún desarrollador" });
       return;
     }
-    if (user.rol === "desarrollador" && ticket.atendido_por_id !== user.userId) {
+    if (user.rol === "desarrollador" && !puedeComoAdmin(user) && ticket.atendido_por_id !== user.userId) {
       res.status(403).json({ error: "Solo puedes soltar un ticket que tomaste tú" });
       return;
     }

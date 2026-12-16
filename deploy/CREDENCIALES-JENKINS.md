@@ -31,6 +31,13 @@ desplegado, de modo que un valor configurado a mano sobrevive a cada deploy.
 Vacías = módulo deshabilitado. Para cambiarlas, edita `/opt/hub-platform/.env`
 y relanza el pipeline.
 
+`ADMIN_EXTRA_DOCUMENTOS` funciona igual: cédulas separadas por coma que tienen
+los permisos del administrador **además de su rol** (por ejemplo, un
+desarrollador que conserva su apartado "Tickets de Desarrollo"). Vacía = nadie
+extra. Ejemplo en `/opt/hub-platform/.env`: `ADMIN_EXTRA_DOCUMENTOS=1001060235`.
+Se agrega o quita la cédula ahí y se relanza el pipeline; la persona debe cerrar
+sesión y volver a entrar para ver el menú del admin.
+
 > No uses `withCredentials(..., required: false)` para esto: el plugin
 > `credentials-binding` aborta igual cuando el ID no existe.
 
@@ -82,6 +89,7 @@ lista completa y su origen:
 | `SEED_ADMIN_PASSWORD` | credencial `hub-seed-admin-password` | sí |
 | `EXTERNAL_SYSTEMS_URL` | preservada del `.env` previa (opcional) | no |
 | `EXPO_ACCESS_TOKEN` | preservada del `.env` previa (opcional) | no |
+| `ADMIN_EXTRA_DOCUMENTOS` | preservada del `.env` previa (opcional) | no |
 | `EXPO_PUBLIC_API_URL` | constante (`/api`) — build arg del PWA | sí |
 | `NEXT_PUBLIC_SUPPORT_WHATSAPP` / `_PHONE` | parámetros del job | sí |
 | `APP_VERSION` | sha del commit / parámetro | sí |

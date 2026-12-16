@@ -143,6 +143,8 @@ const filtrosTickets = {
   desarrollador: z.string().uuid().optional(),
   // Área de Desarrollo: solo los que ningún desarrollador ha tomado
   sueltos: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
+  // "desarrollo" = apartado "Tickets de Desarrollo" (lo usa el desarrollador con permisos de admin)
+  vista: z.enum(["desarrollo"]).optional(),
   start: z
     .string()
     .optional()

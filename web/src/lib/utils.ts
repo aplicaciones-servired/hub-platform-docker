@@ -4,6 +4,18 @@ export function isAdminRole(rol: string | null | undefined): boolean {
   return rol === "admin" || rol === "tecnico";
 }
 
+type UsuarioConPermisos = { rol?: string | null; permisosAdmin?: boolean } | null | undefined;
+
+/** ¿Puede hacer lo del administrador? (rol admin, o documento con permisos de admin) */
+export function puedeComoAdmin(user: UsuarioConPermisos): boolean {
+  return user?.rol === "admin" || user?.permisosAdmin === true;
+}
+
+/** Desarrollador SIN permisos de admin: solo ve "Tickets de Desarrollo" */
+export function soloDesarrollo(user: UsuarioConPermisos): boolean {
+  return user?.rol === "desarrollador" && user?.permisosAdmin !== true;
+}
+
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");

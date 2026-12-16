@@ -1,5 +1,6 @@
 "use client";
 
+import { puedeComoAdmin } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import TicketSummaryCards from "@/components/TicketSummaryCards";
@@ -62,7 +63,7 @@ export default function DashboardPage() {
       {/* Tarjetas: las mismas de Tickets, con el mismo período (todo el historial) para que coincidan */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-500 dark:text-gray-400 font-inter">Todos los tickets (todo el historial)</p>
-        {user?.rol === "admin" && kpis && (
+        {puedeComoAdmin(user) && kpis && (
           <span className="flex items-center gap-1.5 text-xs font-semibold text-[#25207E] dark:text-indigo-300 font-inter">
             <Users size={14} />
             Usuarios activos: {kpis.usuariosActivos.toLocaleString()}
@@ -83,9 +84,9 @@ export default function DashboardPage() {
       )}
 
       {/* El cuadro de usuarios solo lo ve el admin */}
-      <div className={`grid grid-cols-1 gap-6 items-start ${user?.rol === "admin" ? "lg:grid-cols-2" : ""}`}>
+      <div className={`grid grid-cols-1 gap-6 items-start ${puedeComoAdmin(user) ? "lg:grid-cols-2" : ""}`}>
         <TicketsTable incidents={incidents} />
-        {user?.rol === "admin" && <UserManagement />}
+        {puedeComoAdmin(user) && <UserManagement />}
       </div>
     </div>
   );

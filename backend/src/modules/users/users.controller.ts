@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { puedeComoAdmin } from "../../lib/permisos";
 import bcrypt from "bcryptjs";
 import { eq, ne, and, sql, ilike, or, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -15,7 +16,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
   try {
     const { documento, nombre, contrasena, rol } = req.body;
 
-    if (rol === "admin" && req.user!.rol !== "admin") {
+    if (rol === "admin" && !puedeComoAdmin(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede crear usuarios con rol admin" });
       return;
     }
@@ -216,7 +217,7 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    if (target.rol === "admin" && req.user!.rol !== "admin") {
+    if (target.rol === "admin" && !puedeComoAdmin(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede restablecer la contraseña de una cuenta admin" });
       return;
     }
@@ -258,12 +259,12 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
       .where(and(eq(users.id, id), isNull(users.deleted_at)))
       .limit(1);
 
-    if (targetUser && targetUser.rol === "admin" && req.user!.rol !== "admin") {
+    if (targetUser && targetUser.rol === "admin" && !puedeComoAdmin(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede modificar una cuenta de administrador" });
       return;
     }
 
-    if (rol === "admin" && req.user!.rol !== "admin") {
+    if (rol === "admin" && !puedeComoAdmin(req.user)) {
       res.status(403).json({ error: "Solo un administrador puede otorgar el rol de administrador" });
       return;
     }

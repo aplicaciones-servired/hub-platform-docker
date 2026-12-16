@@ -7,6 +7,7 @@ import { env } from "../../config/env";
 import { escapeLike } from "../../lib/like";
 import { colombiaDayStart, colombiaDayEnd } from "../../lib/dates";
 import { isAdminRole } from "../../middlewares/admin";
+import { puedeComoAdmin, puedeComoAdminOTecnico } from "../../lib/permisos";
 import { GRUPOS_CATEGORIA } from "./incidents.schema";
 import { pasoPorDesarrollo, TIPO_ENVIO_DESARROLLO, firmaDeCierre } from "./mensajes.controller";
 
@@ -74,7 +75,7 @@ export async function createIncident(
     // Un admin puede abrir un ticket A NOMBRE DE un usuario (documento en el
     // body); para usuarios normales el documento se ignora y el ticket es suyo
     const targetDocumento =
-      (req.user!.rol === "admin" || req.user!.rol === "tecnico") &&
+      puedeComoAdminOTecnico(req.user) &&
       typeof req.body.documento === "string" &&
       req.body.documento.trim().length > 0
         ? req.body.documento.trim()
@@ -141,7 +142,7 @@ export async function createIncident(
  */
 export function condicionesDeFiltro(
   q: Record<string, unknown>,
-  user: { rol: string; userId: string }
+  user: { rol: string; userId: string; documento?: string; permisosAdmin?: boolean }
 ): SQL[] {
   const search = q.search as string | undefined;
   const estado = q.estado as string | undefined;
@@ -153,7 +154,9 @@ export function condicionesDeFiltro(
 
   const conditions: SQL[] = [isNull(incidents.deleted_at)];
 
-  if (user.rol === "desarrollador") {
+  // Un desarrollador con permisos de admin ve todo, salvo en su apartado "Tickets de Desarrollo" (vista=desarrollo)
+  const vistaDesarrollo = user.rol === "desarrollador" && (!puedeComoAdmin(user) || q.vista === "desarrollo");
+  if (vistaDesarrollo) {
     // Con assignedOnly (el número del menú): los que están ahora en el área.
     // Sin él: todos los que pasaron por el área (actuales, resueltos y devueltos).
     conditions.push(
@@ -163,7 +166,7 @@ export function condicionesDeFiltro(
     );
   } else if (user.rol === "tecnico" && q.assignedOnly) {
     conditions.push(eq(incidents.tecnico_id, user.userId));
-  } else if (user.rol !== "admin" && user.rol !== "tecnico") {
+  } else if (!puedeComoAdminOTecnico(user)) {
     conditions.push(eq(incidents.user_id, user.userId));
   }
 
@@ -299,8 +302,7 @@ export async function getIncident(
       req.user!.rol === "desarrollador" &&
       (incident.en_area_desarrollo || (await pasoPorDesarrollo(id)));
     const canAccessIncident =
-      req.user!.rol === "admin" ||
-      req.user!.rol === "tecnico" ||
+      puedeComoAdminOTecnico(req.user) ||
       esDelArea ||
       incident.user_id === req.user!.userId;
     if (!canAccessIncident) {
@@ -356,7 +358,7 @@ export async function updateIncident(
     const { id } = req.params as { id: string };
     const { estado, agente, tecnico_id, solucion, solucion_imagenes, imagen_url, comentario } = req.body;
 
-    if ((tecnico_id !== undefined || agente !== undefined) && !isAdminRole(req.user!.rol)) {
+    if ((tecnico_id !== undefined || agente !== undefined) && !puedeComoAdminOTecnico(req.user)) {
       res.status(403).json({ error: "Solo un administrador o técnico puede asignar técnicos" });
       return;
     }
@@ -626,7 +628,7 @@ export async function addComment(
     }
 
     const canComment =
-      req.user!.rol === "admin" ||
+      puedeComoAdmin(req.user) ||
       (req.user!.rol === "tecnico" && incident.tecnico_id === req.user!.userId) ||
       incident.user_id === req.user!.userId;
     if (!canComment) {
@@ -652,7 +654,7 @@ export async function addComment(
       .returning();
 
     // Notify ticket owner when admin/technician responds
-    if (req.user!.rol === "admin" || req.user!.rol === "tecnico") {
+    if (puedeComoAdminOTecnico(req.user)) {
       const shortId = id.replace(/-/g, "").slice(-8).toUpperCase();
       const botMessage = `📝 Tu ticket #TK-${shortId} tiene un nuevo comentario de **${autor}**:\n\n${texto}\n\nPuedes ver el detalle en la app.`;
 
@@ -1073,7 +1075,7 @@ export async function unreadCount(
     ];
 
     // Si es Admin, cuenta los no vistos por el admin
-    if (req.user!.rol === "admin") {
+    if (puedeComoAdmin(req.user)) {
       // Los que llegaron (Abiertos) y el admin no ha visto
       conditions.push(eq(incidents.estado, "abierto"));
       conditions.push(eq(incidents.visto_por_admin, false));
@@ -1160,7 +1162,7 @@ export async function updateComment(
       .limit(1);
 
     const autorActual = user?.nombre || req.user!.documento;
-        const esAdmin = req.user!.rol === "admin";
+        const esAdmin = puedeComoAdmin(req.user);
 
     if (comment.autor !== autorActual && !esAdmin) {
       res.status(403).json({ error: "Solo puedes editar tus propios comentarios" });
@@ -1205,7 +1207,7 @@ export async function reabrirIncident(req: Request, res: Response): Promise<void
       res.status(400).json({ error: "Solo se puede reabrir un ticket resuelto" });
       return;
     }
-    if (user.rol !== "admin" && ticket.cerrado_por !== user.userId) {
+    if (!puedeComoAdmin(user) && ticket.cerrado_por !== user.userId) {
       res.status(403).json({ error: "Solo el administrador o quien resolvió el ticket puede reabrirlo" });
       return;
     }

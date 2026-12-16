@@ -15,7 +15,7 @@ import { logger } from "@/lib/logger";
 import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useModal } from "@/hooks/useModal";
-import { isAdminRole } from "@/lib/utils";
+import { isAdminRole, puedeComoAdmin } from "@/lib/utils";
 import Pagination from "@/components/Pagination";
 import type { ApiUser } from "@hub/shared/types/user";
 
@@ -168,8 +168,8 @@ export default function UsersPage() {
       <UsersTable
         users={users}
         currentUserId={currentUser?.id ?? ""}
-        canManageUsers={isAdminRole(currentUser?.rol)}
-        canManageAdmins={currentUser?.rol === "admin"}
+        canManageUsers={isAdminRole(currentUser?.rol) || puedeComoAdmin(currentUser)}
+        canManageAdmins={puedeComoAdmin(currentUser)}
         onEdit={setEditingUser}
         onToggleStatus={handleToggleStatus}
         onResetPassword={setResetPasswordUser}
@@ -200,7 +200,7 @@ export default function UsersPage() {
       {editingUser && (
         <EditUserModal
           user={editingUser}
-          canAssignAdminRole={currentUser?.rol === "admin"}
+          canAssignAdminRole={puedeComoAdmin(currentUser)}
           onClose={() => setEditingUser(null)}
           onSaved={(updated) => {
             setUsers((prev) => (Array.isArray(prev) ? prev : []).map((u) => (u.id === updated.id ? updated : u)));

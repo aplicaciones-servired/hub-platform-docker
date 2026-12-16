@@ -59,6 +59,12 @@ export const env = {
   S3_ACCESS_KEY: process.env.S3_ACCESS_KEY || "",
   S3_SECRET_KEY: process.env.S3_SECRET_KEY || "",
   EXTERNAL_SYSTEMS_URL: process.env.EXTERNAL_SYSTEMS_URL || "",
+  // Documentos (cédulas) con permisos de administrador además de su rol, separados por coma.
+  // Vacío = nadie extra. Ej: ADMIN_EXTRA_DOCUMENTOS=1001060235
+  ADMIN_EXTRA_DOCUMENTOS: (process.env.ADMIN_EXTRA_DOCUMENTOS || "")
+    .split(",")
+    .map((d) => d.trim())
+    .filter(Boolean),
   ALLOWED_HOSTS: (process.env.ALLOWED_HOSTS || "")
     .split(",")
     .map((h) => h.trim().toLowerCase())
