@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "HUB Técnicos",
+    "slug": "hub-tecnicos",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "hub-tecnicos",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.hubplatform.tecnicos",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Para adjuntar fotos a los tickets.",
+        "NSCameraUsageDescription": "Para tomar fotos del trabajo en el punto."
+      }
+    },
+    "android": {
+      "package": "com.hubplatform.tecnicos",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Para adjuntar fotos a los tickets.",
+          "cameraPermission": "Para tomar fotos del trabajo en el punto."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

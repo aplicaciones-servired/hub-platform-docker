@@ -1,0 +1,31 @@
+{
+  "cli": {
+    "version": ">= 16.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "channel": "preview",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://CAMBIAR-POR-LA-URL-PUBLICA-DE-LA-API/api"
+      }
+    },
+    "production": {
+      "channel": "production",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://CAMBIAR-POR-LA-URL-PUBLICA-DE-LA-API/api"
+      }
+    }
+  }
+}
