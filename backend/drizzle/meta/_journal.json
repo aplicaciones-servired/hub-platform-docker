@@ -225,6 +225,13 @@
       "when": 1796900000000,
       "tag": "0031_solucion_imagenes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797866799357,
+      "tag": "0032_tecniruta",
+      "breakpoints": true
     }
   ]
 }

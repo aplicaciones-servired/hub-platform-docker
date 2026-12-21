@@ -9,8 +9,12 @@ import {
   jsonb,
   pgEnum,
   index,
+  uniqueIndex,
+  doublePrecision,
+  bigserial,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const rolEnum = pgEnum("rol", ["user", "asesor", "admin", "tecnico","desarrollador"]);
 export const userEstadoEnum = pgEnum("user_estado", ["activo", "bloqueado"]);
@@ -223,3 +227,87 @@ export const refreshTokens = pgTable(
     index("refresh_tokens_expires_at_idx").on(table.expires_at),
   ]
 );
+
+
+// ─────────────── Seguimiento de técnicos (TecniRuta) ───────────────
+
+// Jornada: el día de trabajo del técnico, de "Iniciar jornada" a "Regresé a la sede".
+// fin_at vacío = jornada activa. Solo puede haber UNA activa por técnico.
+export const jornadas = pgTable(
+  "jornadas",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tecnico_id: uuid("tecnico_id")
+      .references(() => users.id)
+      .notNull(),
+    inicio_at: timestamp("inicio_at").defaultNow().notNull(),
+    fin_at: timestamp("fin_at"),
+  },
+  (table) => [
+    index("jornadas_tecnico_inicio_idx").on(table.tecnico_id, table.inicio_at),
+    uniqueIndex("jornadas_una_activa_idx").on(table.tecnico_id).where(sql`${table.fin_at} IS NULL`),
+  ]
+);
+
+// Desplazamiento: una visita a un punto por un ticket.
+// estado: "enviado" | "en_ruta" | "en_sitio" | "terminado" | "cancelado"
+export const desplazamientos = pgTable(
+  "desplazamientos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    incident_id: uuid("incident_id")
+      .references(() => incidents.id, { onDelete: "cascade" })
+      .notNull(),
+    tecnico_id: uuid("tecnico_id")
+      .references(() => users.id)
+      .notNull(),
+    enviado_por_id: uuid("enviado_por_id").references(() => users.id),
+    jornada_id: uuid("jornada_id").references(() => jornadas.id),
+    estado: varchar("estado", { length: 20 }).notNull().default("enviado"),
+    enviado_at: timestamp("enviado_at").defaultNow().notNull(),
+    inicio_at: timestamp("inicio_at"),
+    llegada_at: timestamp("llegada_at"),
+    fin_at: timestamp("fin_at"),
+  },
+  (table) => [
+    index("desplazamientos_incident_idx").on(table.incident_id),
+    index("desplazamientos_tecnico_estado_idx").on(table.tecnico_id, table.estado),
+  ]
+);
+
+// Ubicaciones: cada punto del recorrido (el celular toma una cada 10 s durante la jornada).
+// tomada_at = hora del celular; recibida_at = hora en que llegó al servidor.
+export const ubicaciones = pgTable(
+  "ubicaciones",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tecnico_id: uuid("tecnico_id")
+      .references(() => users.id)
+      .notNull(),
+    jornada_id: uuid("jornada_id")
+      .references(() => jornadas.id, { onDelete: "cascade" })
+      .notNull(),
+    desplazamiento_id: uuid("desplazamiento_id").references(() => desplazamientos.id),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    precision_m: integer("precision_m"),
+    tomada_at: timestamp("tomada_at").notNull(),
+    recibida_at: timestamp("recibida_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("ubicaciones_tecnico_tomada_idx").on(table.tecnico_id, table.tomada_at),
+    index("ubicaciones_jornada_idx").on(table.jornada_id),
+  ]
+);
+
+// Dónde queda cada punto de venta: se aprende cuando un técnico toca "Llegué al punto".
+// user_id = la cuenta del punto (incidents.user_id).
+export const puntoUbicaciones = pgTable("punto_ubicaciones", {
+  user_id: uuid("user_id")
+    .references(() => users.id, { onDelete: "cascade" })
+    .primaryKey(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  actualizada_por_id: uuid("actualizada_por_id").references(() => users.id),
+  actualizada_at: timestamp("actualizada_at").defaultNow().notNull(),
+});
