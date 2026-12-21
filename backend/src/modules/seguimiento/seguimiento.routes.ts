@@ -1,8 +1,24 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middlewares/auth";
+import { equipoOnly, soloAdmin } from "../../middlewares/admin";
 import { validate } from "../../middlewares/validate";
-import { ubicacionesSchema } from "./seguimiento.schema";
+import {
+  ubicacionesSchema,
+  enviarDesplazamientoSchema,
+  llegueSchema,
+  idParamSchema,
+  incidentIdParamSchema,
+} from "./seguimiento.schema";
 import { miJornada, iniciarJornada, terminarJornada, recibirUbicaciones } from "./seguimiento.controller";
+import {
+  enviarADesplazamiento,
+  visitaDelTicket,
+  misVisitas,
+  iniciarVisita,
+  llegueVisita,
+  terminarVisita,
+  cancelarVisita,
+} from "./visitas.controller";
 
 // Seguimiento de técnicos (TecniRuta). Todas las rutas piden sesión.
 // Las del técnico revisan el rol dentro de cada función.
@@ -15,5 +31,18 @@ router.get("/mi-jornada", miJornada);
 router.post("/jornada/iniciar", iniciarJornada);
 router.post("/jornada/terminar", terminarJornada);
 router.post("/ubicaciones", validate(ubicacionesSchema), recibirUbicaciones);
+
+// Técnico: sus visitas y los pasos de cada una
+router.get("/mis-visitas", misVisitas);
+router.post("/visitas/:id/iniciar", validate({ params: idParamSchema }), iniciarVisita);
+router.post("/visitas/:id/llegue", validate({ params: idParamSchema, body: llegueSchema }), llegueVisita);
+router.post("/visitas/:id/terminar", validate({ params: idParamSchema }), terminarVisita);
+
+// Coordinador (solo administrador): enviar y cancelar visitas
+router.post("/desplazamientos", soloAdmin, validate(enviarDesplazamientoSchema), enviarADesplazamiento);
+router.post("/visitas/:id/cancelar", soloAdmin, validate({ params: idParamSchema }), cancelarVisita);
+
+// Equipo (admin, técnico, desarrollador): ver la visita de un ticket
+router.get("/tickets/:incidentId/visita", equipoOnly, validate({ params: incidentIdParamSchema }), visitaDelTicket);
 
 export default router;

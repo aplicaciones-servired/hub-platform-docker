@@ -19,3 +19,20 @@ export const ubicacionesSchema = z.object({
 });
 
 export type PuntoUbicacion = z.infer<typeof puntoSchema>;
+
+// ─────────────── Visitas (desplazamientos) ───────────────
+
+/** "Enviar a desplazamiento": el ticket que se va a visitar */
+export const enviarDesplazamientoSchema = z.object({
+  incident_id: z.string().uuid(),
+});
+
+/** "Llegué al punto": la ubicación es opcional (si el GPS no respondió, igual se marca la llegada) */
+export const llegueSchema = z.object({
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
+/** Ids en la dirección (/visitas/:id, /tickets/:incidentId): deben ser uuid, si no → 400 y no error 500 */
+export const idParamSchema = z.object({ id: z.string().uuid() });
+export const incidentIdParamSchema = z.object({ incidentId: z.string().uuid() });
