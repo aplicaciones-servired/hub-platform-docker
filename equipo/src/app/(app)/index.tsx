@@ -6,6 +6,7 @@ import { useListaTickets } from "../../controladores/ListaTicketsControlador";
 import { useUsuario } from "../../controladores/SesionControlador";
 import { TarjetaTicket } from "../../vistas/componentes/TarjetaTicket";
 import { Mensajito } from "../../vistas/componentes/Mensajito";
+import { BarraJornada } from "../../vistas/componentes/BarraJornada";
 import { useTema } from "../../vistas/tema/Tema";
 import { ETIQUETA_ESTADO, type EstadoTicket } from "../../modelos/Ticket";
 import type { Bandeja } from "../../servicios/TicketsServicio";
@@ -55,6 +56,7 @@ export default function PantallaTickets() {
       />
 
       <View style={[estilos.cabecera, { backgroundColor: t.superficie, borderColor: t.borde }]}>
+                <BarraJornada />
         <View style={[estilos.pestanas, { backgroundColor: t.superficieSuave }]}>
           {PESTANAS.map((p) => {
             const activa = lista.bandeja === p.id;

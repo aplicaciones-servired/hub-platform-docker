@@ -40,6 +40,12 @@
           "photosPermission": "Para adjuntar fotos a los tickets.",
           "cameraPermission": "Para tomar fotos del trabajo en el punto."
         }
+      ],
+            [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Para que el coordinador vea dónde estás durante tu jornada."
+        }
       ]
     ],
     "experiments": {

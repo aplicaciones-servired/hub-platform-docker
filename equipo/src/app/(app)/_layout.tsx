@@ -1,9 +1,11 @@
 import { Stack } from "expo-router";
 import { useTema } from "../../vistas/tema/Tema";
+import { ProveedorJornada } from "../../controladores/JornadaControlador";
 
 export default function AppLayout() {
   const t = useTema();
   return (
+    <ProveedorJornada>
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: t.superficie },
@@ -17,5 +19,6 @@ export default function AppLayout() {
       <Stack.Screen name="ticket/[id]" options={{ title: "Ticket" }} />
       <Stack.Screen name="perfil" options={{ title: "Mi perfil" }} />
     </Stack>
+    </ProveedorJornada>
   );
 }
