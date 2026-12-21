@@ -118,7 +118,7 @@ export async function visitaDelTicket(req: Request, res: Response): Promise<void
       })
       .from(desplazamientos)
       .leftJoin(users, eq(users.id, desplazamientos.tecnico_id))
-      .where(eq(desplazamientos.incident_id, req.params.incidentId))
+      .where(eq(desplazamientos.incident_id, String(req.params.incidentId)))
       .orderBy(desc(desplazamientos.enviado_at))
       .limit(1);
     res.json({ visita: visita ?? null });
@@ -172,7 +172,7 @@ export async function misVisitas(req: Request, res: Response): Promise<void> {
  */
 async function cambiarVisita(req: Request, res: Response, accion: AccionVisita): Promise<void> {
   const usuario = req.user!;
-  const id = req.params.id;
+  const id = String(req.params.id);
   try {
     const [visita] = await db.select().from(desplazamientos).where(eq(desplazamientos.id, id)).limit(1);
     if (!visita) {
