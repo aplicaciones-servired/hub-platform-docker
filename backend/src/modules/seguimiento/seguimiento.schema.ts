@@ -36,3 +36,13 @@ export const llegueSchema = z.object({
 /** Ids en la dirección (/visitas/:id, /tickets/:incidentId): deben ser uuid, si no → 400 y no error 500 */
 export const idParamSchema = z.object({ id: z.string().uuid() });
 export const incidentIdParamSchema = z.object({ incidentId: z.string().uuid() });
+
+// ─────────────── Mapa del coordinador ───────────────
+
+/** ?fecha=AAAA-MM-DD del recorrido (sin fecha = hoy en Colombia) */
+export const rutaQuerySchema = z.object({
+  fecha: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Usa el formato AAAA-MM-DD")
+    .optional(),
+});

@@ -8,6 +8,7 @@ import {
   llegueSchema,
   idParamSchema,
   incidentIdParamSchema,
+  rutaQuerySchema,
 } from "./seguimiento.schema";
 import { miJornada, iniciarJornada, terminarJornada, recibirUbicaciones } from "./seguimiento.controller";
 import {
@@ -19,6 +20,7 @@ import {
   terminarVisita,
   cancelarVisita,
 } from "./visitas.controller";
+import { tecnicosEnMapa, rutaDelDia } from "./mapa.controller";
 
 // Seguimiento de técnicos (TecniRuta). Todas las rutas piden sesión.
 // Las del técnico revisan el rol dentro de cada función.
@@ -41,6 +43,10 @@ router.post("/visitas/:id/terminar", validate({ params: idParamSchema }), termin
 // Coordinador (solo administrador): enviar y cancelar visitas
 router.post("/desplazamientos", soloAdmin, validate(enviarDesplazamientoSchema), enviarADesplazamiento);
 router.post("/visitas/:id/cancelar", soloAdmin, validate({ params: idParamSchema }), cancelarVisita);
+
+// Coordinador (solo administrador): mapa con los técnicos y el recorrido de un día
+router.get("/tecnicos", soloAdmin, tecnicosEnMapa);
+router.get("/tecnicos/:id/ruta", soloAdmin, validate({ params: idParamSchema, query: rutaQuerySchema }), rutaDelDia);
 
 // Equipo (admin, técnico, desarrollador): ver la visita de un ticket
 router.get("/tickets/:incidentId/visita", equipoOnly, validate({ params: incidentIdParamSchema }), visitaDelTicket);
