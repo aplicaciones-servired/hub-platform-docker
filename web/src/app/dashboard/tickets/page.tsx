@@ -320,6 +320,20 @@ export default function TicketsPage() {
     [fetchTickets, showToast, showAlert]
   );
 
+  // Seguimiento de técnicos: "Enviar a desplazamiento" (la API revisa que tenga técnico y no tenga otra visita)
+  const handleEnviarDesplazamiento = useCallback(
+    async (ticketId: string) => {
+      try {
+        await api.post("/seguimiento/desplazamientos", { incident_id: ticketId });
+        showToast("Enviado a desplazamiento. El técnico lo verá en su app.");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        showAlert("No se pudo enviar a desplazamiento", msg || "Intenta de nuevo.", "error");
+      }
+    },
+    [showToast, showAlert]
+  );
+
   const handleAssignAgent = useCallback(
     async (ticketId: string, technicianId: string | null) => {
       try {
@@ -572,6 +586,7 @@ export default function TicketsPage() {
         onTomar={enVistaDesarrollo ? handleTomar : undefined}
         // Soltar: el desarrollador que lo tiene, o el admin para quitárselo
         onSoltar={enVistaDesarrollo || isFullAdmin ? handleSoltar : undefined}
+        onEnviarDesplazamiento={isFullAdmin && !enVistaDesarrollo ? handleEnviarDesplazamiento : undefined}
         technicians={technicians}
         canAssign={isAdmin && !enVistaDesarrollo}
         techniciansLoading={techniciansLoading}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2, RotateCcw, Hand, LogOut } from "lucide-react";
+import { X, Eye, CheckCircle, Clock, Loader, UserPlus, MessageSquare, Code2, RotateCcw, Hand, LogOut, MapPin } from "lucide-react";
 import { STATUS_ACTION_COLORS } from "@/lib/styles";
 import { formatTicketId } from "@/lib/utils";
 
@@ -51,6 +51,8 @@ interface TicketTableProps {
   onReabrir?: (ticketId: string) => void;
   onTomar?: (ticketId: string) => void;
   onSoltar?: (ticketId: string) => void;
+  // Seguimiento de técnicos: el coordinador envía al técnico a visitar el punto
+  onEnviarDesplazamiento?: (ticketId: string) => void;
   // Volver desde el detalle: reabre las Acciones de este ticket
   reabrirAccionesDe?: string | null;
   onAccionesReabiertas?: () => void;
@@ -86,6 +88,7 @@ function ActionMenu({
   tecnicoEnvioId,
   onTomar,
   onSoltar,
+  onEnviarDesplazamiento,
   abrirAhora,
   onAbierto,
 }: {
@@ -113,6 +116,7 @@ function ActionMenu({
   tecnicoEnvioId?: string | null;
   onTomar?: (id: string) => void;
   onSoltar?: (id: string) => void;
+  onEnviarDesplazamiento?: (id: string) => void;
   abrirAhora?: boolean;
   onAbierto?: () => void;
 }) {
@@ -395,6 +399,34 @@ function ActionMenu({
                     </button>
                   )}
 
+                  {/* Seguimiento de técnicos: enviar al técnico asignado a visitar el punto */}
+                  {onEnviarDesplazamiento && !enAreaDesarrollo && (
+                    <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-800 p-3">
+                      {currentTecnicoId ? (
+                        <>
+                          <button
+                            onClick={() => {
+                              onEnviarDesplazamiento(ticketId);
+                              setOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2 text-sm font-medium text-indigo-800 dark:text-indigo-200"
+                          >
+                            <MapPin size={16} />
+                            Enviar a desplazamiento
+                          </button>
+                          <p className="mt-1 text-xs text-indigo-700 dark:text-indigo-300">
+                            {currentAgente ? `${currentAgente} verá` : "El técnico verá"} la visita en su app para ir al punto.
+                          </p>
+                        </>
+                      ) : (
+                        <p className="flex items-center gap-2 text-xs text-indigo-700 dark:text-indigo-300">
+                          <MapPin size={14} />
+                          Para enviar a desplazamiento, primero asigna un técnico.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
 
                   {/* Área de Desarrollo: se envía al equipo, nunca a un desarrollador por nombre */}
                   {onSendToDesarrollo && !enAreaDesarrollo && (
@@ -544,6 +576,7 @@ export default function TicketTable({
   onReabrir,
   onTomar,
   onSoltar,
+  onEnviarDesplazamiento,
   reabrirAccionesDe,
   onAccionesReabiertas,
   technicians = [],
@@ -702,6 +735,7 @@ export default function TicketTable({
               tecnicoEnvioId={ticket.tecnicoEnvioId}
               onTomar={onTomar}
               onSoltar={onSoltar}
+              onEnviarDesplazamiento={onEnviarDesplazamiento}
               abrirAhora={reabrirAccionesDe === ticket.id}
               onAbierto={onAccionesReabiertas}
             />
