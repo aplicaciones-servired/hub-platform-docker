@@ -10,6 +10,7 @@ import {
   Ticket,
   Monitor,
   Settings,
+  MapPin,
   ClipboardList,
   LogOut,
 } from "lucide-react";
@@ -30,13 +31,12 @@ const NAV_ITEMS: NavItem[] = [
   { icon: BarChart3, label: "Analítica", path: "/dashboard/analytics" },
   { icon: Users, label: "Gestión de Usuarios", path: "/dashboard/users" },
   { icon: Ticket, label: "Tickets", path: "/dashboard/tickets" },
+  { icon: MapPin, label: "Seguimiento", path: "/dashboard/seguimiento" },
   { icon: Monitor, label: "Sistemas Externos", path: "/dashboard/external-systems" },
   { icon: Settings, label: "Configuración", path: "/dashboard/settings" },
 ];
 
-// Pantallas que solo ve el administrador
-export const SOLO_ADMIN = ["/dashboard/analytics", "/dashboard/users"];
-
+export const SOLO_ADMIN = ["/dashboard/analytics", "/dashboard/users", "/dashboard/seguimiento"];
 interface SidebarProps {
   onLogout: () => void;
 }
