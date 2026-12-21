@@ -10,6 +10,7 @@ import { EtiquetaEstado } from "../../../vistas/componentes/EtiquetaEstado";
 import { FotoTicket } from "../../../vistas/componentes/FotoTicket";
 import { Boton } from "../../../vistas/componentes/Boton";
 import { Mensajito } from "../../../vistas/componentes/Mensajito";
+import { TarjetaVisita } from "../../../vistas/componentes/TarjetaVisita";
 import { fechaCorta } from "../../../vistas/formato";
 import { useTema } from "../../../vistas/tema/Tema";
 import { ETIQUETA_ESTADO, type Ticket } from "../../../modelos/Ticket";
@@ -82,6 +83,13 @@ function Detalle({ ticket, usuarioId, detalle }: { ticket: Ticket; usuarioId: st
       <FormularioResolver visible={resolviendo} alCerrar={() => setResolviendo(false)} detalle={detalle} />
       {detalle.error && !resolviendo && <Mensajito texto={detalle.error} />}
 
+      <TarjetaVisita
+        ticket={ticket}
+        usuarioId={usuarioId}
+        alResolver={() => setResolviendo(true)}
+        alCambiar={detalle.recargar}
+      />
+      
       <View style={[estilos.tarjeta, { backgroundColor: t.superficie, borderColor: t.borde }]}>
         <View style={estilos.fila}>
           <Text style={[estilos.codigo, { color: t.marca }]}>{ticket.codigo}</Text>

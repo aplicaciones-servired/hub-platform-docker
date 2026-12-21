@@ -7,6 +7,7 @@ import { useUsuario } from "../../controladores/SesionControlador";
 import { TarjetaTicket } from "../../vistas/componentes/TarjetaTicket";
 import { Mensajito } from "../../vistas/componentes/Mensajito";
 import { BarraJornada } from "../../vistas/componentes/BarraJornada";
+import { MisVisitas } from "../../vistas/componentes/MisVisitas";
 import { useTema } from "../../vistas/tema/Tema";
 import { ETIQUETA_ESTADO, type EstadoTicket } from "../../modelos/Ticket";
 import type { Bandeja } from "../../servicios/TicketsServicio";
@@ -127,7 +128,12 @@ export default function PantallaTickets() {
           refreshControl={<RefreshControl refreshing={lista.recargando} onRefresh={lista.recargar} tintColor={t.marca} />}
           onEndReached={lista.cargarMas}
           onEndReachedThreshold={0.4}
-          ListHeaderComponent={lista.error ? <Mensajito texto={lista.error} /> : undefined}
+          ListHeaderComponent={
+            <>
+              {lista.error && <Mensajito texto={lista.error} />}
+              {lista.bandeja === "mios" && <MisVisitas />}
+            </>
+          }
           ListEmptyComponent={
             lista.error ? undefined : (
               <Text style={[estilos.vacio, { color: t.textoSuave }]}>
