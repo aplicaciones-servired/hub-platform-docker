@@ -186,6 +186,9 @@ export const companySettings = pgTable("company_settings", {
   nombre: varchar("nombre", { length: 200 }).notNull().default(""),
   contribuyente: varchar("contribuyente", { length: 50 }).notNull().default(""),
   direccion: text("direccion").notNull().default(""),
+    // Seguimiento de técnicos: dónde queda la sede (la marca el administrador en el mapa)
+  sede_lat: doublePrecision("sede_lat"),
+  sede_lng: doublePrecision("sede_lng"),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -268,6 +271,14 @@ export const desplazamientos = pgTable(
     inicio_at: timestamp("inicio_at"),
     llegada_at: timestamp("llegada_at"),
     fin_at: timestamp("fin_at"),
+    // Al tocar "Iniciar ruta": dónde estaba el técnico, la dirección y si salió de la sede
+    inicio_lat: doublePrecision("inicio_lat"),
+    inicio_lng: doublePrecision("inicio_lng"),
+    inicio_direccion: varchar("inicio_direccion", { length: 300 }),
+    sale_de_sede: boolean("sale_de_sede"),
+    // Al tocar "Llegué al punto": dónde estaba
+    llegada_lat: doublePrecision("llegada_lat"),
+    llegada_lng: doublePrecision("llegada_lng"),
   },
   (table) => [
     index("desplazamientos_incident_idx").on(table.incident_id),

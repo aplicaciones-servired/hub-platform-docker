@@ -232,6 +232,13 @@
       "when": 1797866799357,
       "tag": "0032_tecniruta",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797951225431,
+      "tag": "0033_ruta_tramos",
+      "breakpoints": true
     }
   ]
 }
