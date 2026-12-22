@@ -9,6 +9,8 @@ import {
   idParamSchema,
   incidentIdParamSchema,
   rutaQuerySchema,
+  iniciarVisitaSchema,
+  sedeSchema,
 } from "./seguimiento.schema";
 import { miJornada, iniciarJornada, terminarJornada, recibirUbicaciones } from "./seguimiento.controller";
 import {
@@ -21,6 +23,7 @@ import {
   cancelarVisita,
 } from "./visitas.controller";
 import { tecnicosEnMapa, rutaDelDia } from "./mapa.controller";
+import { verSede, guardarSede } from "./sede";
 
 // Seguimiento de técnicos (TecniRuta). Todas las rutas piden sesión.
 // Las del técnico revisan el rol dentro de cada función.
@@ -36,7 +39,7 @@ router.post("/ubicaciones", validate(ubicacionesSchema), recibirUbicaciones);
 
 // Técnico: sus visitas y los pasos de cada una
 router.get("/mis-visitas", misVisitas);
-router.post("/visitas/:id/iniciar", validate({ params: idParamSchema }), iniciarVisita);
+router.post("/visitas/:id/iniciar", validate({ params: idParamSchema, body: iniciarVisitaSchema }), iniciarVisita);
 router.post("/visitas/:id/llegue", validate({ params: idParamSchema, body: llegueSchema }), llegueVisita);
 router.post("/visitas/:id/terminar", validate({ params: idParamSchema }), terminarVisita);
 
@@ -47,6 +50,10 @@ router.post("/visitas/:id/cancelar", soloAdmin, validate({ params: idParamSchema
 // Coordinador (solo administrador): mapa con los técnicos y el recorrido de un día
 router.get("/tecnicos", soloAdmin, tecnicosEnMapa);
 router.get("/tecnicos/:id/ruta", soloAdmin, validate({ params: idParamSchema, query: rutaQuerySchema }), rutaDelDia);
+
+// La sede: todos la pueden ver; solo el administrador la marca
+router.get("/sede", equipoOnly, verSede);
+router.put("/sede", soloAdmin, validate(sedeSchema), guardarSede);
 
 // Equipo (admin, técnico, desarrollador): ver la visita de un ticket
 router.get("/tickets/:incidentId/visita", equipoOnly, validate({ params: incidentIdParamSchema }), visitaDelTicket);

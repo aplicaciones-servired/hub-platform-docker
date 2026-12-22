@@ -8,6 +8,7 @@ import { sendExpoPush } from "./incidents.controller";
 import { TIPO_ENVIO_DESARROLLO } from "./mensajes.controller";
 import { avisarAlPunto, codigoCorto } from "./avisos";
 import { notificarCorreoDesarrollo } from "../../lib/mailer";
+import { cerrarVisitasDelTicket } from "../seguimiento/cerrar-visitas";
 
 // Área de Desarrollo (fase 2C).
 // El ticket se envía al ÁREA, nunca a un desarrollador por nombre.
@@ -272,6 +273,9 @@ export async function resolverDesarrollo(req: Request, res: Response): Promise<v
       res.status(400).json({ error: "El ticket ya está resuelto" });
       return;
     }
+
+    // Si tenía una visita abierta, se cierra sola
+    await cerrarVisitasDelTicket(id);
 
     // Avisar al punto, igual que cuando lo resuelve un técnico
     try {

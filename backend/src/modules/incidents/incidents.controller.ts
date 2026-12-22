@@ -9,6 +9,7 @@ import { colombiaDayStart, colombiaDayEnd } from "../../lib/dates";
 import { isAdminRole, hasFullAccess } from "../../middlewares/admin";
 import { GRUPOS_CATEGORIA } from "./incidents.schema";
 import { pasoPorDesarrollo, TIPO_ENVIO_DESARROLLO, firmaDeCierre } from "./mensajes.controller";
+import { cerrarVisitasDelTicket } from "../seguimiento/cerrar-visitas";
 
 type ExpoPushMessage = { to: string } & Record<string, unknown>;
 
@@ -227,6 +228,13 @@ export function condicionesDeFiltro(
     conditions.push(eq(incidents.atendido_por_id, desarrollador));
   }
 
+  // Ruta: tickets que el administrador mandó a resolver en persona (no cuenta si se canceló)
+  if (q.ruta) {
+    conditions.push(
+      sql`EXISTS (SELECT 1 FROM desplazamientos d WHERE d.incident_id = "incidents"."id" AND d.estado <> 'cancelado')`
+    );
+  }
+
   // Área de Desarrollo: los que ningún desarrollador ha tomado todavía
   if (q.sueltos) {
     conditions.push(eq(incidents.en_area_desarrollo, true));
@@ -265,6 +273,8 @@ export async function listIncidents(
         // (con alias "ia" y "incidents"."id" escritos completos: Drizzle no pone el nombre de la tabla
         // y dentro de la subconsulta "id" sería el de incident_asignaciones)
         tecnico_envio_id: sql<string | null>`(SELECT COALESCE(ia.de_usuario_id, ia.asignado_por_id) FROM incident_asignaciones ia WHERE ia.incident_id = "incidents"."id" AND ia.tipo = 'envio_desarrollo' ORDER BY ia.created_at DESC LIMIT 1)`,
+        // Ruta: estado de la última visita (enviado, en_ruta, en_sitio, terminado, cancelado) o null
+        ruta_estado: sql<string | null>`(SELECT d.estado FROM desplazamientos d WHERE d.incident_id = "incidents"."id" ORDER BY d.enviado_at DESC LIMIT 1)`,
       })
       .from(incidents)
       .where(whereClause)
@@ -557,6 +567,8 @@ export async function updateIncident(
 
     // Notificar solo en la TRANSICIÓN a resuelto
     if (estado === "resuelto" && previousEstado !== "resuelto") {
+      // Si tenía una visita abierta, se cierra sola (terminada si ya estaba en el punto)
+      await cerrarVisitasDelTicket(id);
       const shortId = id.replace(/-/g, "").slice(-8).toUpperCase();
       const botMessage = `Tu reporte #TK-${shortId} fue resuelto.${solucion ? `\n\n**Solución:** ${solucion}` : ""}`;
 

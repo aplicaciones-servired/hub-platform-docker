@@ -143,6 +143,8 @@ const filtrosTickets = {
   desarrollador: z.string().uuid().optional(),
   // Área de Desarrollo: solo los que ningún desarrollador ha tomado
   sueltos: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
+  // Seguimiento de técnicos: solo los tickets de ruta (se resuelven en persona)
+  ruta: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
   // Área de Desarrollo: filtrar por tickets que pasaron por el área (útil para desarrollador con acceso total)
   soloDesarrollo: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
   start: z

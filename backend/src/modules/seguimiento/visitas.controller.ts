@@ -4,6 +4,8 @@ import { db } from "../../db";
 import { desplazamientos, incidents, puntoUbicaciones, users } from "../../db/schema";
 import { logger } from "../../lib/logger";
 import { esTecnico, jornadaActiva, VISITA_EN_CURSO } from "./seguimiento.controller";
+import { estaEnLaSede, obtenerSede } from "./sede";
+import { avisarAlPunto, codigoCorto } from "../incidents/avisos";
 
 // Seguimiento de técnicos (TecniRuta): las VISITAS (tabla desplazamientos).
 // 1. El coordinador toca "Enviar a desplazamiento" en un ticket que ya tiene técnico → "enviado"
@@ -115,6 +117,8 @@ export async function visitaDelTicket(req: Request, res: Response): Promise<void
         inicio_at: desplazamientos.inicio_at,
         llegada_at: desplazamientos.llegada_at,
         fin_at: desplazamientos.fin_at,
+        inicio_direccion: desplazamientos.inicio_direccion,
+        sale_de_sede: desplazamientos.sale_de_sede,
       })
       .from(desplazamientos)
       .leftJoin(users, eq(users.id, desplazamientos.tecnico_id))
@@ -183,6 +187,11 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
       res.status(403).json({ error: "Esta visita es de otro técnico." });
       return;
     }
+    // "Terminé" cuando la visita ya se cerró sola (el ticket se resolvió): no es un error
+    if (accion === "terminar" && visita.estado === "terminado") {
+      res.json({ visita });
+      return;
+    }
     const motivo = motivoNoPuedeCambiar(accion, visita.estado);
     if (motivo) {
       res.status(409).json({ error: motivo });
@@ -209,9 +218,25 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
       }
       cambios.inicio_at = ahora;
       cambios.jornada_id = jornada.id;
+      // Desde dónde sale este tramo: la sede (a 150 m o menos) o la dirección donde está
+      const { lat, lng, direccion } = req.body as { lat?: number; lng?: number; direccion?: string };
+      const aqui = typeof lat === "number" && typeof lng === "number" ? { lat, lng } : null;
+      if (aqui) {
+        cambios.inicio_lat = aqui.lat;
+        cambios.inicio_lng = aqui.lng;
+      }
+      if (direccion) cambios.inicio_direccion = direccion;
+      cambios.sale_de_sede = estaEnLaSede(aqui, await obtenerSede());
     }
 
-    if (accion === "llegue") cambios.llegada_at = ahora;
+    if (accion === "llegue") {
+      cambios.llegada_at = ahora;
+      const { lat, lng } = req.body as { lat?: number; lng?: number };
+      if (typeof lat === "number" && typeof lng === "number") {
+        cambios.llegada_lat = lat;
+        cambios.llegada_lng = lng;
+      }
+    }
 
     if (accion === "terminar") {
       const ticket = await buscarTicket(visita.incident_id);
@@ -236,11 +261,23 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
     }
 
     // Al iniciar la ruta, el ticket pasa a En proceso (si estaba Abierto o Pendiente)
+    // y el punto recibe el aviso "El técnico va en camino"
     if (accion === "iniciar") {
       await db
         .update(incidents)
         .set({ estado: "en_proceso", updated_at: ahora })
         .where(and(eq(incidents.id, visita.incident_id), inArray(incidents.estado, ["abierto", "pendiente"])));
+      const ticket = await buscarTicket(visita.incident_id);
+      if (ticket) {
+        const texto = `El técnico va en camino a tu punto para atender tu reporte #TK-${codigoCorto(ticket.id)}.`;
+        await avisarAlPunto({
+          userId: ticket.user_id,
+          ticketId: ticket.id,
+          tipo: "informativo",
+          texto,
+          push: { titulo: "El técnico va en camino", cuerpo: texto },
+        });
+      }
     }
 
     // Al llegar, se guarda dónde queda el punto (la próxima visita ya lo muestra en el mapa)

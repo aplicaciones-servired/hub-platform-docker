@@ -33,6 +33,19 @@ export const llegueSchema = z.object({
   lng: z.number().min(-180).max(180).optional(),
 });
 
+/** "Iniciar ruta": dónde está el técnico al salir y la dirección (todo opcional: si el GPS falla, igual sale) */
+export const iniciarVisitaSchema = z.object({
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  direccion: z.string().trim().max(300).optional(),
+});
+
+/** El administrador marca la sede en el mapa */
+export const sedeSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
 /** Ids en la dirección (/visitas/:id, /tickets/:incidentId): deben ser uuid, si no → 400 y no error 500 */
 export const idParamSchema = z.object({ id: z.string().uuid() });
 export const incidentIdParamSchema = z.object({ incidentId: z.string().uuid() });

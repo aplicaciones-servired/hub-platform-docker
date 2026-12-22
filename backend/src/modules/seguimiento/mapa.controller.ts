@@ -5,6 +5,8 @@ import { desplazamientos, incidents, jornadas, puntoUbicaciones, ubicaciones, us
 import { logger } from "../../lib/logger";
 import { colombiaDayEnd, colombiaDayStart } from "../../lib/dates";
 import { VISITA_ABIERTA } from "./visitas.controller";
+import { distanciaMetros } from "./geo";
+import { obtenerSede } from "./sede";
 
 // Seguimiento de técnicos (TecniRuta): datos para el MAPA del coordinador (solo administrador).
 // - /tecnicos: dónde está cada técnico ahora, si tiene la jornada iniciada y sus visitas abiertas.
@@ -24,15 +26,7 @@ export function hoyEnColombia(ahora = new Date()): string {
   return new Date(ahora.getTime() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-/** Distancia en metros entre dos puntos (fórmula de Haversine) */
-export function distanciaMetros(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const R = 6371000;
-  const rad = (g: number) => (g * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat);
-  const dLng = rad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
+export { distanciaMetros };
 
 /**
  * Aligera el recorrido para el mapa: quita los puntos a menos de 10 m del anterior
@@ -54,7 +48,7 @@ export async function tecnicosEnMapa(_req: Request, res: Response): Promise<void
     const ahora = new Date();
     const hace24h = new Date(ahora.getTime() - 24 * 60 * 60 * 1000);
 
-    const [tecnicos, ultimas, abiertas, visitas] = await Promise.all([
+    const [tecnicos, ultimas, abiertas, visitas, sede] = await Promise.all([
       db
         .select({ id: users.id, nombre: users.nombre })
         .from(users)
@@ -92,6 +86,7 @@ export async function tecnicosEnMapa(_req: Request, res: Response): Promise<void
         .leftJoin(puntoUbicaciones, eq(puntoUbicaciones.user_id, incidents.user_id))
         .where(inArray(desplazamientos.estado, VISITA_ABIERTA))
         .orderBy(asc(desplazamientos.enviado_at)),
+      obtenerSede(),
     ]);
 
     const resultado = tecnicos.map((t) => {
@@ -110,7 +105,7 @@ export async function tecnicosEnMapa(_req: Request, res: Response): Promise<void
       };
     });
 
-    res.json({ tecnicos: resultado, actualizado_at: ahora });
+    res.json({ tecnicos: resultado, sede, actualizado_at: ahora });
   } catch (error) {
     logger.error("Técnicos en mapa error", { error: (error as Error).message });
     res.status(500).json({ error: "No se pudo cargar el mapa" });
@@ -135,7 +130,7 @@ export async function rutaDelDia(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const [puntos, jornadasDelDia, visitasDelDia] = await Promise.all([
+    const [puntos, jornadasDelDia, visitasDelDia, sede] = await Promise.all([
       db
         .select({
           lat: ubicaciones.lat,
@@ -166,6 +161,13 @@ export async function rutaDelDia(req: Request, res: Response): Promise<void> {
           punto_venta: incidents.punto_venta,
           descripcion: incidents.descripcion,
           estado_ticket: incidents.estado,
+          // Cada visita es un tramo: desde dónde salió y dónde llegó
+          inicio_lat: desplazamientos.inicio_lat,
+          inicio_lng: desplazamientos.inicio_lng,
+          inicio_direccion: desplazamientos.inicio_direccion,
+          sale_de_sede: desplazamientos.sale_de_sede,
+          llegada_lat: desplazamientos.llegada_lat,
+          llegada_lng: desplazamientos.llegada_lng,
           punto_lat: puntoUbicaciones.lat,
           punto_lng: puntoUbicaciones.lng,
         })
@@ -181,11 +183,13 @@ export async function rutaDelDia(req: Request, res: Response): Promise<void> {
             )
           )
         )
-        .orderBy(asc(desplazamientos.enviado_at)),
+        .orderBy(asc(desplazamientos.inicio_at)),
+      obtenerSede(),
     ]);
 
     res.json({
       tecnico,
+      sede,
       fecha,
       jornadas: jornadasDelDia,
       visitas: visitasDelDia,
