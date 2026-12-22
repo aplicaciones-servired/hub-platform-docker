@@ -138,6 +138,7 @@ export default function TicketFilters({
             <option value="sin_asignar">Sin asignar</option>
             <option value="area_desarrollo">Área de Desarrollo</option>
             <option value="devueltos">Devueltos por Desarrollo</option>
+            <option value="ruta">Ruta (se resuelven en persona)</option>
             {tecnicos.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.nombre}

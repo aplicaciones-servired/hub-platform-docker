@@ -23,6 +23,8 @@ export interface Incident {
     atendido_por_nombre?: string | null;
   // Técnico que lo mandó al Área de Desarrollo (sale preseleccionado al devolver)
   tecnico_envio_id?: string | null;
+  // Ruta (se resuelve en persona): estado de la última visita, o null si no es de ruta
+  ruta_estado?: "enviado" | "en_ruta" | "en_sitio" | "terminado" | "cancelado" | null;
   solucion: string | null;
   imagen_url: string | null;
   cerrado_por: string | null;

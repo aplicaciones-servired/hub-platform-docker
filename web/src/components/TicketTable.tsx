@@ -30,7 +30,17 @@ interface TicketRow {
   tecnicoEnvioId?: string | null;
   canChangeStatus?: boolean;
   canReopen?: boolean;
+  // Ruta (se resuelve en persona): estado de la visita
+  rutaEstado?: string | null;
 }
+
+// Etiqueta "Ruta" debajo del estado: en qué va la visita del técnico
+const RUTA_BADGES: Record<string, { texto: string; clase: string }> = {
+  enviado: { texto: "Ruta · Por iniciar", clase: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300" },
+  en_ruta: { texto: "Ruta · En camino", clase: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300" },
+  en_sitio: { texto: "Ruta · En el punto", clase: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" },
+  terminado: { texto: "Ruta · Terminada", clase: "bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300" },
+};
 
 const STATUS_BADGES: Record<string, string> = {
   Abierto: "bg-blue-100 text-blue-700",
@@ -399,7 +409,7 @@ function ActionMenu({
                     </button>
                   )}
 
-                  {/* Seguimiento de técnicos: enviar al técnico asignado a visitar el punto */}
+                  {/* Ruta: el ticket se resuelve en persona; el técnico asignado lo ve en su app */}
                   {onEnviarDesplazamiento && !enAreaDesarrollo && (
                     <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-800 p-3">
                       {currentTecnicoId ? (
@@ -412,16 +422,16 @@ function ActionMenu({
                             className="flex w-full items-center gap-2 text-sm font-medium text-indigo-800 dark:text-indigo-200"
                           >
                             <MapPin size={16} />
-                            Enviar a desplazamiento
+                            Resolver en ruta (en persona)
                           </button>
                           <p className="mt-1 text-xs text-indigo-700 dark:text-indigo-300">
-                            {currentAgente ? `${currentAgente} verá` : "El técnico verá"} la visita en su app para ir al punto.
+                            {currentAgente ? `${currentAgente} lo verá` : "El técnico lo verá"} en su app para ir al punto.
                           </p>
                         </>
                       ) : (
                         <p className="flex items-center gap-2 text-xs text-indigo-700 dark:text-indigo-300">
                           <MapPin size={14} />
-                          Para enviar a desplazamiento, primero asigna un técnico.
+                          Para resolver en ruta, primero asigna un técnico.
                         </p>
                       )}
                     </div>
@@ -643,6 +653,14 @@ export default function TicketTable({
             >
               {ticket.estado}
             </span>
+            {ticket.rutaEstado && RUTA_BADGES[ticket.rutaEstado] && (
+              <span
+                className={`mt-1 flex w-fit items-center gap-1 px-2 py-[2px] rounded-full text-[10px] font-semibold font-inter ${RUTA_BADGES[ticket.rutaEstado].clase}`}
+              >
+                <MapPin size={10} />
+                {RUTA_BADGES[ticket.rutaEstado].texto}
+              </span>
+            )}
           </div>
 
           <div className="py-3 px-2">

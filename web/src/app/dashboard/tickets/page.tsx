@@ -113,7 +113,9 @@ export default function TicketsPage() {
       // Un tipo exacto manda sobre el grupo completo
       categoria: tipoFilter !== "Todos" ? tipoFilter : undefined,
       grupo: tipoFilter === "Todos" && grupoFilter !== "Todos" ? grupoFilter : undefined,
-      asignado: !isTechnicianQueue && asignadoFilter !== "Todos" ? asignadoFilter : undefined,
+      // "Ruta" no es un técnico: va como su propio filtro (ruta=true)
+      asignado: !isTechnicianQueue && asignadoFilter !== "Todos" && asignadoFilter !== "ruta" ? asignadoFilter : undefined,
+      ruta: !isTechnicianQueue && asignadoFilter === "ruta" ? "true" : undefined,
       desarrollador: isFullAdmin && !enVistaDesarrollo && desarrolladorFilter !== "Todos" ? desarrolladorFilter : undefined,
       start: range.start || undefined,
       end: range.end || undefined,
@@ -320,18 +322,19 @@ export default function TicketsPage() {
     [fetchTickets, showToast, showAlert]
   );
 
-  // Seguimiento de técnicos: "Enviar a desplazamiento" (la API revisa que tenga técnico y no tenga otra visita)
+  // Seguimiento de técnicos: "Resolver en ruta" (la API revisa que tenga técnico y no tenga otra visita abierta)
   const handleEnviarDesplazamiento = useCallback(
     async (ticketId: string) => {
       try {
         await api.post("/seguimiento/desplazamientos", { incident_id: ticketId });
-        showToast("Enviado a desplazamiento. El técnico lo verá en su app.");
+        showToast("Ticket en ruta. El técnico lo verá en su app para ir al punto.");
+        fetchTickets();
       } catch (err) {
         const msg = err instanceof Error ? err.message : "";
-        showAlert("No se pudo enviar a desplazamiento", msg || "Intenta de nuevo.", "error");
+        showAlert("No se pudo enviar a ruta", msg || "Intenta de nuevo.", "error");
       }
     },
-    [showToast, showAlert]
+    [showToast, showAlert, fetchTickets]
   );
 
   const handleAssignAgent = useCallback(
@@ -456,6 +459,7 @@ export default function TicketsPage() {
         atendidoPor: inc.atendido_por_nombre ?? null,
         tomadoPorMi: !!user?.id && inc.atendido_por_id === user.id,
         tecnicoEnvioId: inc.tecnico_envio_id ?? null,
+        rutaEstado: inc.ruta_estado ?? null,
         canChangeStatus: isFullAdmin || (user?.rol === "tecnico" && inc.tecnico_id === user.id),
         // Reabrir: el admin, o quien lo resolvió
         canReopen: isFullAdmin || (!!user?.id && inc.cerrado_por === user.id),
