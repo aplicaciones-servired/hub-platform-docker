@@ -5,7 +5,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMisVisitas } from "../../controladores/VisitaControlador";
 import { useTema } from "../tema/Tema";
 
-/** Lista corta de las visitas a las que el coordinador envió al técnico. Toca una para abrir su ticket. */
+/** Lista corta de los tickets de ruta del técnico (se resuelven en el punto). Toca uno para abrir su ticket. */
 export function MisVisitas() {
   const t = useTema();
   const { visitas, recargar } = useMisVisitas();
@@ -23,7 +23,7 @@ export function MisVisitas() {
 
   return (
     <View style={[estilos.caja, { backgroundColor: t.superficie, borderColor: t.borde }]}>
-      <Text style={[estilos.titulo, { color: t.texto }]}>Mis visitas ({visitas.length})</Text>
+      <Text style={[estilos.titulo, { color: t.texto }]}>Mis rutas ({visitas.length})</Text>
       {visitas.map((v) => (
         <Pressable
           key={v.id}

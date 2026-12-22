@@ -51,12 +51,14 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
 
   return (
     <View style={[estilos.caja, { backgroundColor: t.superficie, borderColor: t.marca }]}>
-      <Text style={[estilos.titulo, { color: t.marca }]}>Visita al punto</Text>
+      <Text style={[estilos.titulo, { color: t.marca }]}>Ruta al punto</Text>
       {v.error && <Mensajito texto={v.error} />}
 
       {visita.estado === "enviado" && (
         <>
-          <Text style={[estilos.texto, { color: t.texto }]}>El coordinador te envió a este punto.</Text>
+          <Text style={[estilos.texto, { color: t.texto }]}>
+            Este ticket se resuelve en el punto. Cuando salgas hacia allá, toca “Iniciar ruta”.
+          </Text>
           {jornada.jornada ? (
             <Boton texto="Iniciar ruta" alPresionar={v.iniciar} cargando={v.ocupado} />
           ) : (
@@ -73,6 +75,9 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
           <Text style={[estilos.texto, { color: t.texto }]}>
             Vas en camino{visita.inicio ? ` desde las ${hora(visita.inicio)}` : ""}.
           </Text>
+          {visita.salidaDesde && (
+            <Text style={[estilos.suave, { color: t.textoSuave }]}>Saliste desde {visita.salidaDesde}.</Text>
+          )}
           <Boton texto="Llegué al punto" alPresionar={v.llegue} cargando={v.ocupado} />
           <Boton texto="Cómo llegar (mapa)" variante="secundario" alPresionar={comoLlegar} />
         </>
@@ -94,4 +99,5 @@ const estilos = StyleSheet.create({
   caja: { borderWidth: 2, borderRadius: 14, padding: 14, gap: 10 },
   titulo: { fontSize: 14, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
   texto: { fontSize: 15, lineHeight: 21 },
+  suave: { fontSize: 13, lineHeight: 18 },
 });

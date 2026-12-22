@@ -15,6 +15,16 @@ export class GpsServicio {
     return respuesta.granted;
   }
 
+  /** La dirección de un lugar, usando el servicio de mapas del celular (gratis). null si no se pudo. */
+  async direccion(punto: { lat: number; lng: number }): Promise<string | null> {
+    try {
+      const [d] = await Location.reverseGeocodeAsync({ latitude: punto.lat, longitude: punto.lng });
+      return formatearDireccion(d);
+    } catch {
+      return null; // En el navegador o sin internet no siempre funciona: se guarda solo la ubicación
+    }
+  }
+
   /** Toma la ubicación de este momento (o null si el GPS no respondió) */
   async tomar(): Promise<PuntoGps | null> {
     try {
@@ -29,6 +39,27 @@ export class GpsServicio {
       return null;
     }
   }
+}
+
+/** Partes de una dirección, como las entrega el celular */
+export interface PartesDireccion {
+  street?: string | null;
+  streetNumber?: string | null;
+  name?: string | null;
+  district?: string | null;
+  city?: string | null;
+  subregion?: string | null;
+}
+
+/** Arma una dirección corta y legible: "Calle 10 # 5-20, San Antonio, Cali" (o null si no hay datos) */
+export function formatearDireccion(d: PartesDireccion | null | undefined): string | null {
+  if (!d) return null;
+  const calle = [d.street, d.streetNumber].filter(Boolean).join(" ").trim() || d.name?.trim() || "";
+  const partes = [calle, d.district, d.city ?? d.subregion].map((x) => (x ?? "").trim()).filter(Boolean);
+  // Sin repetir (a veces el barrio y la ciudad vienen iguales)
+  const unicas = partes.filter((x, i) => partes.indexOf(x) === i);
+  const texto = unicas.join(", ").slice(0, 300);
+  return texto || null;
 }
 
 /**

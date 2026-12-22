@@ -59,9 +59,12 @@ export class SeguimientoServicio {
     return r.visita ? Visita.desde(r.visita) : null;
   }
 
-  /** "Iniciar ruta" */
-  async iniciarVisita(id: string): Promise<void> {
-    await this.api.post(`/seguimiento/visitas/${id}/iniciar`);
+  /** "Iniciar ruta": con dónde está el técnico y la dirección (la API decide si sale de la sede) */
+  async iniciarVisita(id: string, salida: { lat: number; lng: number; direccion: string | null } | null): Promise<void> {
+    await this.api.post(
+      `/seguimiento/visitas/${id}/iniciar`,
+      salida ? { lat: salida.lat, lng: salida.lng, ...(salida.direccion ? { direccion: salida.direccion } : {}) } : {}
+    );
   }
 
   /** "Llegué al punto": con la ubicación si el GPS respondió */

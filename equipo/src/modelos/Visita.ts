@@ -9,6 +9,9 @@ export interface DatosVisita {
   inicio_at: string | null;
   llegada_at: string | null;
   fin_at?: string | null;
+  // Desde dónde salió (al tocar "Iniciar ruta")
+  inicio_direccion?: string | null;
+  sale_de_sede?: boolean | null;
   // Solo en "Mis visitas"
   incident_id?: string;
   punto_venta?: string;
@@ -53,6 +56,11 @@ export class Visita {
   }
   get inicio() {
     return this.d.inicio_at ? new Date(this.d.inicio_at) : null;
+  }
+  /** "la sede", la dirección desde donde salió, o null si no se sabe */
+  get salidaDesde(): string | null {
+    if (this.d.sale_de_sede) return "la sede";
+    return this.d.inicio_direccion ?? null;
   }
   get llegada() {
     return this.d.llegada_at ? new Date(this.d.llegada_at) : null;

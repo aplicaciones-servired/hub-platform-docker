@@ -21,6 +21,8 @@ interface EstadoJornada {
   terminar: () => Promise<boolean>;
   /** La ubicación de este momento (para "Llegué al punto") */
   ubicacionAhora: () => Promise<PuntoGps | null>;
+  /** La dirección de un lugar (para "Iniciar ruta"), o null si no se pudo */
+  direccionDe: (punto: { lat: number; lng: number }) => Promise<string | null>;
   recargar: () => Promise<void>;
 }
 
@@ -137,10 +139,11 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
   }, [enviar, servicio]);
 
   const ubicacionAhora = useCallback(() => gps.tomar(), [gps]);
+  const direccionDe = useCallback((punto: { lat: number; lng: number }) => gps.direccion(punto), [gps]);
 
   const valor = useMemo(
-    () => ({ jornada, cargando, ocupado, error, ultimoEnvio, pendientes, iniciar, terminar, ubicacionAhora, recargar }),
-    [jornada, cargando, ocupado, error, ultimoEnvio, pendientes, iniciar, terminar, ubicacionAhora, recargar]
+    () => ({ jornada, cargando, ocupado, error, ultimoEnvio, pendientes, iniciar, terminar, ubicacionAhora, direccionDe, recargar }),
+    [jornada, cargando, ocupado, error, ultimoEnvio, pendientes, iniciar, terminar, ubicacionAhora, direccionDe, recargar]
   );
   return <ContextoJornada.Provider value={valor}>{children}</ContextoJornada.Provider>;
 }

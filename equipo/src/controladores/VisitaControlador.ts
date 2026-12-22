@@ -52,7 +52,13 @@ export function useVisitaTicket(ticketId: string, alCambiar?: () => void) {
     ocupado,
     error,
     recargar: cargar,
-    iniciar: () => paso(() => servicio.iniciarVisita(visita!.id)),
+    /** Toma dónde está el técnico y la dirección: así se sabe si el tramo sale de la sede o de otro lugar */
+    iniciar: () =>
+      paso(async () => {
+        const aqui = await jornada.ubicacionAhora();
+        const direccion = aqui ? await jornada.direccionDe(aqui) : null;
+        await servicio.iniciarVisita(visita!.id, aqui ? { lat: aqui.lat, lng: aqui.lng, direccion } : null);
+      }),
     /** Toma la ubicación de este momento para guardar dónde queda el punto */
     llegue: () =>
       paso(async () => {
