@@ -39,11 +39,12 @@ export function useVisitaTicket(ticketId: string, alCambiar?: () => void) {
         return false;
       } finally {
         await cargar();
+        await jornada.recargar(); // el recorrido y "Llegué a la sede" dependen de cada paso
         alCambiar?.();
         setOcupado(false);
       }
     },
-    [cargar, alCambiar]
+    [cargar, alCambiar, jornada]
   );
 
   return {
@@ -52,12 +53,16 @@ export function useVisitaTicket(ticketId: string, alCambiar?: () => void) {
     ocupado,
     error,
     recargar: cargar,
-    /** Toma dónde está el técnico y la dirección: así se sabe si el tramo sale de la sede o de otro lugar */
+    /**
+     * "Iniciar ruta" en este ticket: pide permiso de ubicación, toma dónde está y la dirección
+     * (así se sabe si sale de la sede) y empieza el recorrido si es la primera ruta.
+     */
     iniciar: () =>
       paso(async () => {
+        if (!(await jornada.pedirPermiso())) throw new Error("Sin permiso de ubicación no se puede iniciar la ruta.");
         const aqui = await jornada.ubicacionAhora();
         const direccion = aqui ? await jornada.direccionDe(aqui) : null;
-        await servicio.iniciarVisita(visita!.id, aqui ? { lat: aqui.lat, lng: aqui.lng, direccion } : null);
+        await servicio.iniciarRutaTicket(ticketId, aqui ? { lat: aqui.lat, lng: aqui.lng, direccion } : null);
       }),
     /** Toma la ubicación de este momento para guardar dónde queda el punto */
     llegue: () =>

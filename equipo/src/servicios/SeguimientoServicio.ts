@@ -16,6 +16,15 @@ export interface Jornada {
   fin_at: string | null;
 }
 
+/** Lo que responde /mi-jornada */
+export interface EstadoRecorrido {
+  jornada: Jornada | null;
+  /** La ruta en la que va ahora (o null) */
+  visita_en_curso: { id: string; incident_id: string } | null;
+  /** true cuando ya resolvió un ticket y no va en otra ruta: se habilita "Llegué a la sede" */
+  puede_regresar: boolean;
+}
+
 /** Máximo de ubicaciones por envío (la API acepta 60) */
 export const MAX_POR_ENVIO = 60;
 
@@ -23,10 +32,9 @@ export const MAX_POR_ENVIO = 60;
 export class SeguimientoServicio {
   constructor(private readonly api: ApiCliente = ApiCliente.get()) {}
 
-  /** La jornada iniciada, o null si no hay */
-  async miJornada(): Promise<Jornada | null> {
-    const r = await this.api.get<{ jornada: Jornada | null }>("/seguimiento/mi-jornada");
-    return r.jornada;
+  /** El recorrido activo (o null) y si ya puede tocar "Llegué a la sede" */
+  async miJornada(): Promise<EstadoRecorrido> {
+    return this.api.get<EstadoRecorrido>("/seguimiento/mi-jornada");
   }
 
   /** "Iniciar jornada" */
@@ -35,14 +43,22 @@ export class SeguimientoServicio {
     return r.jornada;
   }
 
-  /** "Regresé a la sede" */
+  /** "Llegué a la sede" */
   async terminarJornada(): Promise<void> {
     await this.api.post("/seguimiento/jornada/terminar");
   }
 
-  /** Envía un paquete de ubicaciones (máximo 60) */
-  async enviarUbicaciones(puntos: PuntoGps[]): Promise<void> {
-    await this.api.post("/seguimiento/ubicaciones", { puntos: puntos.slice(0, MAX_POR_ENVIO) });
+  /** Envía un paquete de ubicaciones (máximo 60). Dice si el recorrido se cerró solo (entró a la sede). */
+  async enviarUbicaciones(puntos: PuntoGps[]): Promise<{ recorrido_cerrado?: boolean }> {
+    return this.api.post<{ recorrido_cerrado?: boolean }>("/seguimiento/ubicaciones", { puntos: puntos.slice(0, MAX_POR_ENVIO) });
+  }
+
+  /** "Iniciar ruta" en cualquier ticket mío (abre el recorrido si es el primero) */
+  async iniciarRutaTicket(ticketId: string, salida: { lat: number; lng: number; direccion: string | null } | null): Promise<void> {
+    await this.api.post(
+      `/seguimiento/tickets/${ticketId}/iniciar-ruta`,
+      salida ? { lat: salida.lat, lng: salida.lng, ...(salida.direccion ? { direccion: salida.direccion } : {}) } : {}
+    );
   }
 
   // ─────────────── Visitas ───────────────

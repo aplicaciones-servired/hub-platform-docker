@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { SeguimientoServicio, MAX_POR_ENVIO, type Jornada, type PuntoGps } from "../servicios/SeguimientoServicio";
+import { ErrorApi } from "../servicios/ApiCliente";
 import { GpsServicio, agregarAlPaquete } from "../servicios/GpsServicio";
 
 /** Cada cuánto se toma la ubicación y cada cuánto se envía el paquete (igual que TecniRuta, en paquetes) */
@@ -9,7 +10,12 @@ const ENVIAR_CADA_MS = 30_000;
 const ETIQUETA_PANTALLA = "jornada";
 
 interface EstadoJornada {
+  /** El recorrido activo: empieza con el primer "Iniciar ruta" y termina en la sede */
   jornada: Jornada | null;
+  /** Ticket de la ruta en la que va ahora (o null) */
+  ticketEnCurso: string | null;
+  /** Se habilita "Llegué a la sede" (ya resolvió un ticket y no va en otra ruta) */
+  puedeRegresar: boolean;
   cargando: boolean;
   ocupado: boolean;
   error: string | null;
@@ -17,7 +23,9 @@ interface EstadoJornada {
   ultimoEnvio: Date | null;
   /** Ubicaciones guardadas en el celular esperando señal */
   pendientes: number;
-  iniciar: () => Promise<boolean>;
+  /** Pide permiso de ubicación (antes de "Iniciar ruta"). true si lo dio. */
+  pedirPermiso: () => Promise<boolean>;
+  /** "Llegué a la sede" */
   terminar: () => Promise<boolean>;
   /** La ubicación de este momento (para "Llegué al punto") */
   ubicacionAhora: () => Promise<PuntoGps | null>;
@@ -29,14 +37,17 @@ interface EstadoJornada {
 const ContextoJornada = createContext<EstadoJornada | null>(null);
 
 /**
- * Controla la jornada del técnico en toda la app:
- * mientras está iniciada, toma la ubicación cada 10 s, la envía cada 30 s
+ * Controla el recorrido del técnico en toda la app. En la sede no se rastrea.
+ * Con el primer "Iniciar ruta" empieza: toma la ubicación cada 10 s, la envía cada 30 s
  * y mantiene la pantalla encendida (en Expo Go el GPS solo funciona con la app abierta).
+ * Termina con "Llegué a la sede", o solo cuando el celular entra a la sede después de resolver.
  */
 export function ProveedorJornada({ children }: { children: ReactNode }) {
   const servicio = useMemo(() => new SeguimientoServicio(), []);
   const gps = useMemo(() => new GpsServicio(), []);
   const [jornada, setJornada] = useState<Jornada | null>(null);
+  const [ticketEnCurso, setTicketEnCurso] = useState<string | null>(null);
+  const [puedeRegresar, setPuedeRegresar] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +58,10 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
 
   const recargar = useCallback(async () => {
     try {
-      setJornada(await servicio.miJornada());
+      const r = await servicio.miJornada();
+      setJornada(r.jornada);
+      setTicketEnCurso(r.visita_en_curso?.incident_id ?? null);
+      setPuedeRegresar(r.puede_regresar);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -66,21 +80,33 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     try {
       while (paquete.current.length > 0) {
         const lote = paquete.current.slice(0, MAX_POR_ENVIO);
-        await servicio.enviarUbicaciones(lote);
+        const r = await servicio.enviarUbicaciones(lote);
         paquete.current = paquete.current.slice(lote.length);
         setUltimoEnvio(new Date());
+        if (r.recorrido_cerrado) {
+          // Entró a la sede después de resolver: el recorrido se cerró solo
+          paquete.current = [];
+          await recargar();
+          break;
+        }
       }
-    } catch {
-      // Sin señal: se reintenta en el próximo envío
+    } catch (err) {
+      // El recorrido ya no existe (lo cerraron): dejar de rastrear. Sin señal: se reintenta después.
+      if (err instanceof ErrorApi && err.estado === 409) {
+        paquete.current = [];
+        await recargar();
+      }
     } finally {
       enviando.current = false;
       setPendientes(paquete.current.length);
     }
-  }, [servicio]);
+  }, [servicio, recargar]);
 
-  // Mientras la jornada está iniciada: tomar ubicación cada 10 s, enviar cada 30 s y pantalla encendida
+  // Mientras el recorrido está activo: tomar ubicación cada 10 s, enviar cada 30 s y pantalla encendida.
+  // Depende del id (no del objeto), para no reiniciar el rastreo cada vez que se recarga.
+  const jornadaId = jornada?.id ?? null;
   useEffect(() => {
-    if (!jornada) return;
+    if (!jornadaId) return;
     let activo = true;
     activateKeepAwakeAsync(ETIQUETA_PANTALLA).catch(() => undefined);
 
@@ -100,25 +126,13 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       clearInterval(relojEnviar);
       deactivateKeepAwake(ETIQUETA_PANTALLA);
     };
-  }, [jornada, gps, enviar]);
+  }, [jornadaId, gps, enviar]);
 
-  const iniciar = useCallback(async (): Promise<boolean> => {
-    setOcupado(true);
-    setError(null);
-    try {
-      if (!(await gps.pedirPermiso())) {
-        setError("Para iniciar la jornada, permite que la app use tu ubicación (en Ajustes del celular).");
-        return false;
-      }
-      setJornada(await servicio.iniciarJornada());
-      return true;
-    } catch (err) {
-      setError((err as Error).message);
-      return false;
-    } finally {
-      setOcupado(false);
-    }
-  }, [gps, servicio]);
+  const pedirPermiso = useCallback(async (): Promise<boolean> => {
+    const ok = await gps.pedirPermiso();
+    if (!ok) setError("Para iniciar la ruta, permite que la app use tu ubicación (en Ajustes del celular).");
+    return ok;
+  }, [gps]);
 
   const terminar = useCallback(async (): Promise<boolean> => {
     setOcupado(true);
@@ -129,6 +143,7 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       paquete.current = [];
       setPendientes(0);
       setJornada(null);
+      setPuedeRegresar(false);
       return true;
     } catch (err) {
       setError((err as Error).message);
@@ -142,8 +157,22 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
   const direccionDe = useCallback((punto: { lat: number; lng: number }) => gps.direccion(punto), [gps]);
 
   const valor = useMemo(
-    () => ({ jornada, cargando, ocupado, error, ultimoEnvio, pendientes, iniciar, terminar, ubicacionAhora, direccionDe, recargar }),
-    [jornada, cargando, ocupado, error, ultimoEnvio, pendientes, iniciar, terminar, ubicacionAhora, direccionDe, recargar]
+    () => ({
+      jornada,
+      ticketEnCurso,
+      puedeRegresar,
+      cargando,
+      ocupado,
+      error,
+      ultimoEnvio,
+      pendientes,
+      pedirPermiso,
+      terminar,
+      ubicacionAhora,
+      direccionDe,
+      recargar,
+    }),
+    [jornada, ticketEnCurso, puedeRegresar, cargando, ocupado, error, ultimoEnvio, pendientes, pedirPermiso, terminar, ubicacionAhora, direccionDe, recargar]
   );
   return <ContextoJornada.Provider value={valor}>{children}</ContextoJornada.Provider>;
 }

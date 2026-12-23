@@ -21,8 +21,9 @@ interface Props {
 }
 
 /**
- * La visita del ticket, con un solo botón grande según el paso:
- * Iniciar ruta → Llegué al punto → Terminé (abre Resolver; al resolver, la visita se termina sola).
+ * La ruta del ticket, con un solo botón grande según el paso. Sale en todos los tickets del técnico sin resolver:
+ * Iniciar ruta → Llegué al punto → Terminé (abre Resolver; al resolver, la ruta se cierra sola).
+ * Si lo resuelve sin ir al punto, simplemente no toca "Iniciar ruta".
  */
 export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Props) {
   const t = useTema();
@@ -39,9 +40,16 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
     }
   }, [visita?.estado, ticket.estaResuelto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (v.cargando || !visita || !visita.estaAbierta || !visita.esDe(usuarioId)) return null;
+  if (v.cargando) return null;
+  // Sin ruta abierta: el botón "Iniciar ruta" sale si el ticket es mío, no está resuelto ni en Desarrollo
+  const sinRuta = !visita || !visita.estaAbierta;
+  const esMio = ticket.tecnicoId === usuarioId;
+  if (sinRuta && (!esMio || ticket.estaResuelto || ticket.enAreaDesarrollo)) return null;
+  if (!sinRuta && !visita!.esDe(usuarioId)) return null;
+  // ¿Va en la ruta de OTRO ticket? Entonces aquí no puede iniciar
+  const vaEnOtraRuta = !!jornada.ticketEnCurso && jornada.ticketEnCurso !== ticket.id;
 
-  const punto = visita.ubicacionPunto;
+  const punto = visita?.ubicacionPunto ?? null;
   const comoLlegar = () =>
     Linking.openURL(
       punto
@@ -54,23 +62,21 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
       <Text style={[estilos.titulo, { color: t.marca }]}>Ruta al punto</Text>
       {v.error && <Mensajito texto={v.error} />}
 
-      {visita.estado === "enviado" && (
-        <>
-          <Text style={[estilos.texto, { color: t.texto }]}>
-            Este ticket se resuelve en el punto. Cuando salgas hacia allá, toca “Iniciar ruta”.
+      {(sinRuta || visita!.estado === "enviado") &&
+        (vaEnOtraRuta ? (
+          <Text style={[estilos.texto, { color: t.textoSuave }]}>
+            Ya vas en la ruta de otro ticket. Cuando lo resuelvas, podrás iniciar la ruta de este.
           </Text>
-          {jornada.jornada ? (
+        ) : (
+          <>
+            <Text style={[estilos.texto, { color: t.texto }]}>
+              ¿Vas a ir al punto? Toca “Iniciar ruta” cuando salgas. Desde ahí se comparte tu ubicación con el coordinador.
+            </Text>
             <Boton texto="Iniciar ruta" alPresionar={v.iniciar} cargando={v.ocupado} />
-          ) : (
-            <>
-              <Text style={[estilos.texto, { color: t.textoSuave }]}>Para salir, primero inicia tu jornada.</Text>
-              <Boton texto="Iniciar jornada" alPresionar={jornada.iniciar} cargando={jornada.ocupado} />
-            </>
-          )}
-        </>
-      )}
+          </>
+        ))}
 
-      {visita.estado === "en_ruta" && (
+      {visita?.estado === "en_ruta" && (
         <>
           <Text style={[estilos.texto, { color: t.texto }]}>
             Vas en camino{visita.inicio ? ` desde las ${hora(visita.inicio)}` : ""}.
@@ -83,7 +89,7 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
         </>
       )}
 
-      {visita.estado === "en_sitio" && (
+      {visita?.estado === "en_sitio" && (
         <>
           <Text style={[estilos.texto, { color: t.texto }]}>
             Llegaste{visita.llegada ? ` a las ${hora(visita.llegada)}` : ""}. Cuando termines el trabajo, resuelve el ticket.
