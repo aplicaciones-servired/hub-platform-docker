@@ -6,7 +6,10 @@ import "leaflet/dist/leaflet.css";
 import {
   COLOR,
   ETIQUETA_VISITA,
+  codigoTicket,
+  formatoDuracion,
   horaColombia,
+  tiempoResolviendo,
   salidaDe,
   tramosDelDia,
   type Coordenada,
@@ -71,7 +74,7 @@ function useModoOscuro(): boolean {
 /**
  * Mapa de OpenStreetMap con Leaflet (gratis, sin llave).
  * - Sede: casita. Técnicos: círculo verde (envía) o gris (sin señal) con su nombre.
- * - Técnico elegido: su recorrido del día por TRAMOS, cada uno de un color y con su número en el punto de venta;
+ * - Técnico elegido: su recorrido del día por TRAMOS, cada uno de un color y con su número donde tocó "Llegué al punto";
  *   el recorrido fuera de un tramo (entre visitas o de regreso a la sede) va gris punteado.
  * - Estilo suave; en modo oscuro el mapa también se oscurece.
  */
@@ -188,7 +191,7 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
     }
     dibujar();
 
-    // Número de cada tramo en el punto de venta, con sus horas
+    // Punto fijo donde tocó "Llegué al punto", con el número del tramo. Al tocarlo: punto, ticket, horas y tiempo resolviendo
     for (const { visita: v, numero, color } of tramos) {
       const destino =
         v.llegada_lat != null && v.llegada_lng != null
@@ -198,12 +201,15 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
             : null;
       if (!destino) continue;
       const desde = salidaDe(v);
+      const tardo = tiempoResolviendo(v);
       const lineas = [
         `<strong>${numero}. ${seguro(v.punto_venta)}</strong>`,
-        seguro(ETIQUETA_VISITA[v.estado] ?? v.estado),
+        `Ticket ${seguro(codigoTicket(v.incident_id))} · ${seguro(ETIQUETA_VISITA[v.estado] ?? v.estado)}`,
         `Salió${desde ? ` desde ${seguro(desde)}` : ""}: ${horaColombia(v.inicio_at)}`,
         v.llegada_at ? `Llegó: ${horaColombia(v.llegada_at)}` : "",
-        v.fin_at ? `Terminó: ${horaColombia(v.fin_at)}` : "",
+        v.fin_at && v.estado === "terminado" ? `Resolvió: ${horaColombia(v.fin_at)}` : "",
+        v.fin_at && v.estado === "cancelado" ? `Cancelada: ${horaColombia(v.fin_at)}` : "",
+        tardo != null ? `<strong>Tiempo resolviendo: ${formatoDuracion(tardo)}</strong>` : "",
       ].filter(Boolean);
       L.marker(destino as L.LatLngTuple, { icon: iconoNumero(numero, color), zIndexOffset: 400 })
         .bindPopup(lineas.join("<br/>"))

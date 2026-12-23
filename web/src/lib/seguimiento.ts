@@ -1,4 +1,8 @@
+import { formatTicketId } from "./utils";
+
 // Seguimiento de técnicos (TecniRuta): tipos y ayudas del módulo "Seguimiento" del panel.
+// El técnico no se rastrea en la sede: su recorrido empieza con el primer "Iniciar ruta" y termina al llegar a la sede.
+// (En la API el recorrido se llama "jornada".)
 // Los datos vienen de la API: /api/seguimiento/tecnicos y /api/seguimiento/tecnicos/:id/ruta
 
 export type EstadoVisita = "enviado" | "en_ruta" | "en_sitio" | "terminado" | "cancelado";
@@ -100,23 +104,56 @@ export function salidaDe(v: VisitaMapa): string {
   return v.inicio_direccion?.trim() || "";
 }
 
+/** Número del ticket igual que en la tabla de Tickets: "#TK-1A2B3C4D" */
+export function codigoTicket(incidentId: string): string {
+  return formatTicketId(incidentId);
+}
+
+/** "45 min", "1 h 05 min", "menos de 1 min" */
+export function formatoDuracion(ms: number): string {
+  const min = Math.round(Math.max(0, ms) / 60000);
+  if (min < 1) return "menos de 1 min";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return `${h} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
+const msEntre = (desde: string | null | undefined, hasta: string | null | undefined) =>
+  desde && hasta ? Math.max(0, new Date(hasta).getTime() - new Date(desde).getTime()) : 0;
+
+/** Tiempo resolviendo un ticket: de "Llegué al punto" a resolverlo (null si todavía no se resolvió) */
+export function tiempoResolviendo(v: VisitaMapa): number | null {
+  return v.estado === "terminado" && v.llegada_at && v.fin_at ? msEntre(v.llegada_at, v.fin_at) : null;
+}
+
+/** Totales del día: recorrido completo, en camino (salida → llegada) y resolviendo (llegada → resuelto) */
+export function totalesDelDia(
+  ruta: Pick<RutaDelDia, "jornadas" | "visitas">,
+  ahora = new Date()
+): { recorrido: number; enCamino: number; resolviendo: number } {
+  const recorrido = ruta.jornadas.reduce((s, j) => s + msEntre(j.inicio_at, j.fin_at ?? ahora.toISOString()), 0);
+  const enCamino = ruta.visitas.reduce((s, v) => s + msEntre(v.inicio_at, v.llegada_at), 0);
+  const resolviendo = ruta.visitas.reduce((s, v) => s + (tiempoResolviendo(v) ?? 0), 0);
+  return { recorrido, enCamino, resolviendo };
+}
+
 export interface EventoDia {
   hora: string; // ISO
   texto: string;
   numero?: number; // número del tramo
   color?: string;
-  tipo: "jornada" | "salida" | "llegada" | "fin" | "cancelada";
+  tipo: "sede" | "salida" | "llegada" | "fin" | "cancelada";
 }
 
 /**
  * La línea de tiempo del día, en orden de hora:
- * Inició jornada → 1 Salió de la sede hacia Punto A → Llegó a Punto A → Terminó → 2 Salió... → Regresó a la sede
+ * 1 Salió desde la sede hacia Punto A → Llegó a Punto A → Resolvió #TK (tardó 40 min) → 2 Salió... → Llegó a la sede
  */
 export function lineaDeTiempo(ruta: Pick<RutaDelDia, "jornadas" | "visitas">): EventoDia[] {
   const eventos: EventoDia[] = [];
+  // El recorrido empieza con la primera salida (ya es un evento); solo se anota la llegada a la sede
   for (const j of ruta.jornadas) {
-    eventos.push({ hora: j.inicio_at, texto: "Inició la jornada", tipo: "jornada" });
-    if (j.fin_at) eventos.push({ hora: j.fin_at, texto: "Regresó a la sede (terminó la jornada)", tipo: "jornada" });
+    if (j.fin_at) eventos.push({ hora: j.fin_at, texto: "Llegó a la sede (terminó el recorrido)", tipo: "sede" });
   }
   for (const { visita: v, numero, color } of tramosDelDia(ruta.visitas)) {
     const desde = salidaDe(v);
@@ -129,7 +166,14 @@ export function lineaDeTiempo(ruta: Pick<RutaDelDia, "jornadas" | "visitas">): E
     });
     if (v.llegada_at) eventos.push({ hora: v.llegada_at, texto: `Llegó a ${v.punto_venta}`, numero, color, tipo: "llegada" });
     if (v.fin_at && v.estado === "terminado") {
-      eventos.push({ hora: v.fin_at, texto: `Terminó en ${v.punto_venta}`, numero, color, tipo: "fin" });
+      const tardo = tiempoResolviendo(v);
+      eventos.push({
+        hora: v.fin_at,
+        texto: `Resolvió ${codigoTicket(v.incident_id)}${tardo != null ? ` (tardó ${formatoDuracion(tardo)})` : ""}`,
+        numero,
+        color,
+        tipo: "fin",
+      });
     }
     if (v.fin_at && v.estado === "cancelado") {
       eventos.push({ hora: v.fin_at, texto: `Ruta cancelada (${v.punto_venta})`, numero, color, tipo: "cancelada" });
@@ -140,11 +184,11 @@ export function lineaDeTiempo(ruta: Pick<RutaDelDia, "jornadas" | "visitas">): E
 
 /** Cómo está el técnico ahora: lo que se muestra debajo de su nombre */
 export function estadoTecnico(t: TecnicoMapa, ahora = new Date()): { texto: string; color: string } {
-  if (!t.en_jornada) return { texto: "Sin jornada iniciada", color: COLOR.sinSenal };
-  if (!t.ultima_ubicacion) return { texto: "En jornada, aún sin ubicación", color: COLOR.sinSenal };
+  if (!t.en_jornada) return { texto: "En la sede", color: COLOR.sinSenal };
+  if (!t.ultima_ubicacion) return { texto: "En ruta, aún sin ubicación", color: COLOR.sinSenal };
   const hace = haceCuanto(new Date(t.ultima_ubicacion.tomada_at), ahora);
   return t.conectado
-    ? { texto: `En jornada · ubicación ${hace}`, color: COLOR.conectado }
+    ? { texto: `En ruta · ubicación ${hace}`, color: COLOR.conectado }
     : { texto: `Sin señal · última ubicación ${hace}`, color: COLOR.sinSenal };
 }
 

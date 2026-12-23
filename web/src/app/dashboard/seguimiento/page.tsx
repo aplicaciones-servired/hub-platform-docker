@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { RefreshCw, MapPin, X, ArrowLeft, Home } from "lucide-react";
+import { RefreshCw, MapPin, ArrowLeft, Home } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   ETIQUETA_VISITA,
   estadoTecnico,
+  formatoDuracion,
   haceCuanto,
   horaColombia,
   hoyColombia,
   lineaDeTiempo,
   ordenarTecnicos,
+  totalesDelDia,
   tramosDelDia,
   type Coordenada,
   type RutaDelDia,
@@ -86,16 +88,6 @@ export default function SeguimientoPage() {
     return () => clearInterval(reloj);
   }, []);
 
-  const cancelarVisita = async (visitaId: string, punto: string) => {
-    if (!window.confirm(`¿Cancelar la ruta a ${punto}? El técnico ya no la verá en su app.`)) return;
-    try {
-      await api.post(`/seguimiento/visitas/${visitaId}/cancelar`);
-      await Promise.all([cargarTecnicos(), cargarRuta()]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cancelar la ruta");
-    }
-  };
-
   const marcarSede = useCallback(async (punto: Coordenada) => {
     setMarcandoSede(false);
     if (!window.confirm("¿La sede queda en el punto que tocaste?")) return;
@@ -108,9 +100,9 @@ export default function SeguimientoPage() {
   }, []);
 
   const seleccionado = tecnicos.find((t) => t.id === seleccionadoId) ?? null;
-  const enJornada = tecnicos.filter((t) => t.en_jornada).length;
+  const enRuta = tecnicos.filter((t) => t.en_jornada).length;
   const eventos = ruta ? lineaDeTiempo(ruta) : [];
-  const porIniciar = ruta ? ruta.visitas.filter((v) => !v.inicio_at && v.estado === "enviado") : [];
+  const totales = ruta ? totalesDelDia(ruta, ahora) : null;
 
   return (
     <div className="flex h-[calc(100vh-120px)] min-h-[640px] flex-col gap-4">
@@ -118,7 +110,7 @@ export default function SeguimientoPage() {
         <div>
           <h1 className="text-[36px] font-bold text-[#25207E] dark:text-indigo-300 font-inter">Seguimiento de técnicos</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            {enJornada} de {tecnicos.length} técnicos en jornada
+            {enRuta} de {tecnicos.length} técnicos en ruta
             {actualizado ? ` · actualizado ${haceCuanto(actualizado, ahora)}` : ""}
           </p>
         </div>
@@ -183,10 +175,27 @@ export default function SeguimientoPage() {
                   className="h-9 w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 text-sm dark:text-gray-100"
                   aria-label="Fecha del recorrido"
                 />
-                {ruta && (
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {tramosDelDia(ruta.visitas).length} ruta(s) · {ruta.total_puntos} ubicaciones
-                  </p>
+                {ruta && totales && (
+                  <>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      {tramosDelDia(ruta.visitas).length} ruta(s) · {ruta.total_puntos} ubicaciones
+                    </p>
+                    {/* Totales del día */}
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      {[
+                        { etiqueta: "Recorrido", valor: totales.recorrido },
+                        { etiqueta: "En camino", valor: totales.enCamino },
+                        { etiqueta: "Resolviendo", valor: totales.resolviendo },
+                      ].map((x) => (
+                        <div key={x.etiqueta} className="rounded-lg bg-gray-50 dark:bg-gray-800 px-2 py-1.5 text-center">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{x.etiqueta}</p>
+                          <p className="text-xs font-bold text-gray-900 dark:text-gray-100">
+                            {x.valor > 0 ? formatoDuracion(x.valor) : "—"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -214,27 +223,6 @@ export default function SeguimientoPage() {
                 </ol>
               )}
 
-              {porIniciar.length > 0 && (
-                <div className="border-t border-gray-100 dark:border-gray-800 p-4">
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Por iniciar</p>
-                  <ul className="space-y-1">
-                    {porIniciar.map((v) => (
-                      <li key={v.id} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-                        <MapPin size={14} className="shrink-0 text-indigo-500" />
-                        <span className="min-w-0 flex-1 truncate">{v.punto_venta}</span>
-                        <button
-                          onClick={() => cancelarVisita(v.id, v.punto_venta)}
-                          title="Cancelar ruta"
-                          aria-label={`Cancelar ruta a ${v.punto_venta}`}
-                          className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <X size={14} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
           ) : cargando ? (
             <p className="p-4 text-sm text-gray-500">Cargando técnicos…</p>
@@ -254,7 +242,7 @@ export default function SeguimientoPage() {
                       <span className="block truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{t.nombre}</span>
                       <span className="block text-xs text-gray-500 dark:text-gray-400">{estado.texto}</span>
                       {t.jornada_inicio && (
-                        <span className="block text-xs text-gray-400">Jornada desde las {horaColombia(t.jornada_inicio)}</span>
+                        <span className="block text-xs text-gray-400">En ruta desde las {horaColombia(t.jornada_inicio)}</span>
                       )}
                     </span>
                   </button>
@@ -267,14 +255,6 @@ export default function SeguimientoPage() {
                             <span className="block truncate font-medium text-gray-800 dark:text-gray-200">{v.punto_venta}</span>
                             <span className="text-gray-500 dark:text-gray-400">{ETIQUETA_VISITA[v.estado]}</span>
                           </span>
-                          <button
-                            onClick={() => cancelarVisita(v.id, v.punto_venta)}
-                            title="Cancelar ruta"
-                            aria-label={`Cancelar ruta a ${v.punto_venta}`}
-                            className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <X size={14} />
-                          </button>
                         </li>
                       ))}
                     </ul>

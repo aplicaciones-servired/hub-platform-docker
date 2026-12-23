@@ -8,6 +8,10 @@ import {
   colorTramo,
   salidaDe,
   lineaDeTiempo,
+  codigoTicket,
+  formatoDuracion,
+  tiempoResolviendo,
+  totalesDelDia,
   COLOR,
   type TecnicoMapa,
   type VisitaMapa,
@@ -27,7 +31,7 @@ const tecnico = (x: Partial<TecnicoMapa>): TecnicoMapa => ({
 
 describe("seguimiento: estado del técnico", () => {
   it("conectado → verde con hace cuánto", () => {
-    expect(estadoTecnico(tecnico({}), ahora)).toEqual({ texto: "En jornada · ubicación hace 20 s", color: COLOR.conectado });
+    expect(estadoTecnico(tecnico({}), ahora)).toEqual({ texto: "En ruta · ubicación hace 20 s", color: COLOR.conectado });
   });
   it("sin señal → gris", () => {
     const r = estadoTecnico(
@@ -37,8 +41,8 @@ describe("seguimiento: estado del técnico", () => {
     expect(r.texto).toBe("Sin señal · última ubicación hace 10 min");
     expect(r.color).toBe(COLOR.sinSenal);
   });
-  it("sin jornada", () => {
-    expect(estadoTecnico(tecnico({ en_jornada: false, conectado: false }), ahora).texto).toBe("Sin jornada iniciada");
+  it("sin recorrido = en la sede", () => {
+    expect(estadoTecnico(tecnico({ en_jornada: false, conectado: false }), ahora).texto).toBe("En la sede");
   });
 });
 
@@ -115,18 +119,37 @@ describe("seguimiento: tramos y línea de tiempo del día", () => {
 
   it("arma la línea de tiempo en orden, de la sede a la sede", () => {
     const e = lineaDeTiempo({
-      jornadas: [{ id: "j", inicio_at: "2026-12-21T13:00:00.000Z", fin_at: "2026-12-21T22:00:00.000Z" }],
+      jornadas: [{ id: "j", inicio_at: "2026-12-21T13:10:00.000Z", fin_at: "2026-12-21T22:00:00.000Z" }],
       visitas: [b, a, sinIniciar],
     });
     expect(e.map((x) => x.texto)).toEqual([
-      "Inició la jornada",
       "Salió desde la sede hacia Punto A",
       "Llegó a Punto A",
-      "Terminó en Punto A",
+      `Resolvió ${codigoTicket("t")} (tardó 40 min)`,
       "Salió desde Calle 10 5-20, Cali hacia Punto B",
-      "Regresó a la sede (terminó la jornada)",
+      "Llegó a la sede (terminó el recorrido)",
     ]);
-    expect(e[1].numero).toBe(1);
-    expect(e[4].numero).toBe(2);
+    expect(e[0].numero).toBe(1);
+    expect(e[3].numero).toBe(2);
+  });
+
+  it("tiempo resolviendo: de Llegué al punto a resolverlo", () => {
+    expect(tiempoResolviendo(a)).toBe(40 * 60 * 1000);
+    expect(tiempoResolviendo(b)).toBeNull(); // todavía no lo resuelve
+  });
+
+  it("totales del día: recorrido, en camino y resolviendo", () => {
+    const t = totalesDelDia({
+      jornadas: [{ id: "j", inicio_at: "2026-12-21T13:10:00.000Z", fin_at: "2026-12-21T15:10:00.000Z" }],
+      visitas: [a],
+    });
+    expect(formatoDuracion(t.recorrido)).toBe("2 h 00 min");
+    expect(formatoDuracion(t.enCamino)).toBe("30 min");
+    expect(formatoDuracion(t.resolviendo)).toBe("40 min");
+  });
+
+  it("formato de duración", () => {
+    expect(formatoDuracion(20 * 1000)).toBe("menos de 1 min");
+    expect(formatoDuracion(65 * 60 * 1000)).toBe("1 h 05 min");
   });
 });
