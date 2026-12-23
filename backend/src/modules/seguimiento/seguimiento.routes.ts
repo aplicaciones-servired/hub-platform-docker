@@ -21,6 +21,7 @@ import {
   llegueVisita,
   terminarVisita,
   cancelarVisita,
+  iniciarRutaTicket,
 } from "./visitas.controller";
 import { tecnicosEnMapa, rutaDelDia } from "./mapa.controller";
 import { verSede, guardarSede } from "./sede";
@@ -42,6 +43,12 @@ router.get("/mis-visitas", misVisitas);
 router.post("/visitas/:id/iniciar", validate({ params: idParamSchema, body: iniciarVisitaSchema }), iniciarVisita);
 router.post("/visitas/:id/llegue", validate({ params: idParamSchema, body: llegueSchema }), llegueVisita);
 router.post("/visitas/:id/terminar", validate({ params: idParamSchema }), terminarVisita);
+// "Iniciar ruta" en cualquier ticket asignado al técnico (no hace falta que el admin lo marque)
+router.post(
+  "/tickets/:incidentId/iniciar-ruta",
+  validate({ params: incidentIdParamSchema, body: iniciarVisitaSchema }),
+  iniciarRutaTicket
+);
 
 // Coordinador (solo administrador): enviar y cancelar visitas
 router.post("/desplazamientos", soloAdmin, validate(enviarDesplazamientoSchema), enviarADesplazamiento);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { esTecnico, puntosValidos } from "./seguimiento.controller";
+import { esTecnico, puntosValidos, puedeRegresar, debeCerrarseSolo } from "./seguimiento.controller";
 import { ubicacionesSchema, MAX_PUNTOS_POR_ENVIO } from "./seguimiento.schema";
 
 vi.mock("../../db", () => ({ db: {} }));
@@ -46,5 +46,24 @@ describe("seguimiento: datos que envía el celular", () => {
 
   it("rechaza una hora que no es fecha", () => {
     expect(ubicacionesSchema.safeParse({ puntos: [punto("ayer")] }).success).toBe(false);
+  });
+});
+
+describe("seguimiento: regresar a la sede", () => {
+  const sede = { lat: 4.5981, lng: -74.0758 };
+
+  it("'Llegué a la sede' se habilita cuando ya resolvió un ticket y no va en otra ruta", () => {
+    expect(puedeRegresar(false, 1)).toBe(true);
+    expect(puedeRegresar(true, 1)).toBe(false); // va en una ruta
+    expect(puedeRegresar(false, 0)).toBe(false); // todavía no resuelve ninguno
+  });
+
+  it("el recorrido se cierra solo al entrar a la sede, si ya podía regresar", () => {
+    const enLaSede = { lat: sede.lat + 0.0005, lng: sede.lng }; // ~55 m
+    const lejos = { lat: sede.lat + 0.01, lng: sede.lng }; // ~1 km
+    expect(debeCerrarseSolo(true, enLaSede, sede)).toBe(true);
+    expect(debeCerrarseSolo(true, lejos, sede)).toBe(false);
+    expect(debeCerrarseSolo(false, enLaSede, sede)).toBe(false); // aún no resuelve
+    expect(debeCerrarseSolo(true, enLaSede, null)).toBe(false); // sin sede marcada
   });
 });

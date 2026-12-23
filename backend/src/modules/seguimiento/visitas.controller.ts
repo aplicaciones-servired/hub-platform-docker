@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../../db";
 import { desplazamientos, incidents, puntoUbicaciones, users } from "../../db/schema";
 import { logger } from "../../lib/logger";
-import { esTecnico, jornadaActiva, VISITA_EN_CURSO } from "./seguimiento.controller";
+import { abrirRecorrido, esTecnico, VISITA_EN_CURSO } from "./seguimiento.controller";
 import { estaEnLaSede, obtenerSede } from "./sede";
 import { avisarAlPunto, codigoCorto } from "../incidents/avisos";
 
@@ -202,20 +202,17 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
     const ahora = new Date();
 
     if (accion === "iniciar") {
-      const jornada = await jornadaActiva(usuario.userId);
-      if (!jornada) {
-        res.status(409).json({ error: 'Primero toca "Iniciar jornada".' });
-        return;
-      }
       const [otra] = await db
         .select({ id: desplazamientos.id })
         .from(desplazamientos)
         .where(and(eq(desplazamientos.tecnico_id, usuario.userId), inArray(desplazamientos.estado, VISITA_EN_CURSO)))
         .limit(1);
       if (otra) {
-        res.status(409).json({ error: "Ya vas en otra visita. Termínala primero." });
+        res.status(409).json({ error: "Ya vas en otra ruta. Resuelve ese ticket primero." });
         return;
       }
+      // El primer "Iniciar ruta" abre el recorrido (desde aquí se rastrea la ubicación)
+      const jornada = await abrirRecorrido(usuario.userId);
       cambios.inicio_at = ahora;
       cambios.jornada_id = jornada.id;
       // Desde dónde sale este tramo: la sede (a 150 m o menos) o la dirección donde está
@@ -299,6 +296,64 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
   } catch (error) {
     logger.error("Cambiar visita error", { accion, error: (error as Error).message });
     res.status(500).json({ error: "No se pudo actualizar la visita" });
+  }
+}
+
+/** ¿Puede el técnico iniciar ruta en este ticket? null = sí; si no, el motivo */
+export function motivoNoPuedeIniciarRuta(
+  ticket: { estado: string; tecnico_id: string | null; en_area_desarrollo: boolean | null },
+  tecnicoId: string
+): string | null {
+  if (ticket.tecnico_id !== tecnicoId) return "Este ticket no está asignado a ti.";
+  if (ticket.estado === "resuelto") return "El ticket ya está resuelto.";
+  if (ticket.en_area_desarrollo) return "El ticket está en el Área de Desarrollo.";
+  return null;
+}
+
+/**
+ * POST /api/seguimiento/tickets/:incidentId/iniciar-ruta  { lat?, lng?, direccion? }
+ * "Iniciar ruta" en cualquier ticket del técnico: crea la visita (o usa la que ya estaba enviada) y la inicia.
+ */
+export async function iniciarRutaTicket(req: Request, res: Response): Promise<void> {
+  if (!esTecnico(req.user?.rol)) {
+    res.status(403).json({ error: "Solo los técnicos inician rutas." });
+    return;
+  }
+  const tecnicoId = req.user!.userId;
+  const incidentId = String(req.params.incidentId);
+  try {
+    const ticket = await buscarTicket(incidentId);
+    if (!ticket) {
+      res.status(404).json({ error: "Ticket no encontrado" });
+      return;
+    }
+    const motivo = motivoNoPuedeIniciarRuta(ticket, tecnicoId);
+    if (motivo) {
+      res.status(409).json({ error: motivo });
+      return;
+    }
+    let visita = await visitaAbiertaDelTicket(incidentId);
+    if (visita && visita.estado !== "enviado") {
+      res.status(409).json({ error: "Este ticket ya tiene la ruta iniciada." });
+      return;
+    }
+    if (!visita) {
+      [visita] = await db
+        .insert(desplazamientos)
+        .values({ incident_id: incidentId, tecnico_id: tecnicoId, enviado_por_id: tecnicoId })
+        .returning();
+    }
+    req.params.id = visita.id;
+    await cambiarVisita(req, res, "iniciar");
+    // Si no se pudo iniciar (ya va en otra ruta), la visita recién creada no se deja colgando
+    if (res.statusCode >= 400 && visita.enviado_por_id === tecnicoId) {
+      await db
+        .delete(desplazamientos)
+        .where(and(eq(desplazamientos.id, visita.id), eq(desplazamientos.estado, "enviado")));
+    }
+  } catch (error) {
+    logger.error("Iniciar ruta del ticket error", { error: (error as Error).message });
+    if (!res.headersSent) res.status(500).json({ error: "No se pudo iniciar la ruta" });
   }
 }
 

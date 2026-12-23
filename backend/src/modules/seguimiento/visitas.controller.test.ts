@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { motivoNoPuedeCambiar, motivoNoPuedeEnviar, ESTADO_DESPUES } from "./visitas.controller";
+import { motivoNoPuedeCambiar, motivoNoPuedeEnviar, motivoNoPuedeIniciarRuta, ESTADO_DESPUES } from "./visitas.controller";
 import { enviarDesplazamientoSchema, llegueSchema } from "./seguimiento.schema";
 
 vi.mock("../../db", () => ({ db: {} }));
@@ -54,5 +54,16 @@ describe("visitas: datos que llegan", () => {
     expect(llegueSchema.safeParse({}).success).toBe(true);
     expect(llegueSchema.safeParse({ lat: 4.6, lng: -74.08 }).success).toBe(true);
     expect(llegueSchema.safeParse({ lat: 200, lng: -74.08 }).success).toBe(false);
+  });
+});
+
+describe("visitas: Iniciar ruta en cualquier ticket del técnico", () => {
+  it("se puede en un ticket suyo, sin resolver y fuera de Desarrollo", () => {
+    expect(motivoNoPuedeIniciarRuta(ticket, "tech-1")).toBeNull();
+  });
+  it("no se puede en tickets de otro, resueltos o en Desarrollo", () => {
+    expect(motivoNoPuedeIniciarRuta(ticket, "tech-2")).toMatch(/no está asignado a ti/);
+    expect(motivoNoPuedeIniciarRuta({ ...ticket, estado: "resuelto" }, "tech-1")).toMatch(/resuelto/);
+    expect(motivoNoPuedeIniciarRuta({ ...ticket, en_area_desarrollo: true }, "tech-1")).toMatch(/Desarrollo/);
   });
 });
