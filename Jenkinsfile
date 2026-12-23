@@ -387,6 +387,11 @@ pipeline {
                             dump_diag
                             exit 1
                         fi
+
+                        # Recargar nginx del edge: `docker compose up -d` no reinicia el contenedor
+                        # cuando solo cambian archivos montados en nginx/conf.d/.
+                        $DC exec -T edge nginx -t
+                        $DC exec -T edge nginx -s reload
                     '''
                 }
             }

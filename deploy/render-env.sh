@@ -67,8 +67,8 @@ done
 # en el contenedor api, mucho después del deploy.
 DATABASE_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
 
-CORS_ORIGIN="https://${DASHBOARD_DOMAIN},https://${MOBILE_DOMAIN}"
-ALLOWED_HOSTS="${DASHBOARD_DOMAIN},${MOBILE_DOMAIN}"
+CORS_ORIGIN="https://${DASHBOARD_DOMAIN},https://${MOBILE_DOMAIN},https://movil.serviredgane.cloud,https://app.aplicacionesgane.cloud,https://movil.aplicacionesgane.cloud"
+ALLOWED_HOSTS="${DASHBOARD_DOMAIN},${MOBILE_DOMAIN},movil.serviredgane.cloud,app.aplicacionesgane.cloud,movil.aplicacionesgane.cloud"
 
 mkdir -p "$DEPLOY_DIR"
 
