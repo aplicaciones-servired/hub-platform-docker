@@ -6,6 +6,20 @@ import { Camera, X } from "lucide-react-native";
 
 const MAX_FOTOS = 3;
 
+// En la web, "Tomar foto" solo se muestra si la página se abrió desde un celular o tablet.
+// Se piden dos cosas a la vez: pantalla táctil y que el navegador diga que es Android, iPhone o iPad.
+// Así no aparece en un computador (aunque tenga cámara web o pantalla táctil) ni al achicar la ventana.
+function esCelularWeb(): boolean {
+  if (Platform.OS !== "web" || typeof navigator === "undefined" || typeof window === "undefined") {
+    return false;
+  }
+  const pantallaTactil = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  // Los iPad nuevos se presentan como "Macintosh", pero tienen pantalla táctil
+  const iPadNuevo = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  const esMovil = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || iPadNuevo;
+  return pantallaTactil && esMovil;
+}
+
 interface FotosSelectorProps {
   fotos: string[];                        // Fotos elegidas (dirección local de cada una)
   onChange: (fotos: string[]) => void;    // Se ejecuta al agregar o quitar fotos
@@ -16,6 +30,8 @@ export default function FotosSelector({ fotos, onChange }: FotosSelectorProps) {
   const quedan = MAX_FOTOS - fotos.length;
   const [selectorVisible, setSelectorVisible] = useState(false);
   const [pasteError, setPasteError] = useState("");
+  // Se calcula una sola vez: en la app instalada siempre hay cámara; en la web, solo en celular
+  const [puedeTomarFoto] = useState(() => Platform.OS !== "web" || esCelularWeb());
 
   // Abre la galería (o el selector de archivos en el computador)
   const elegirDeGaleria = async () => {
@@ -45,6 +61,9 @@ export default function FotosSelector({ fotos, onChange }: FotosSelectorProps) {
     const resultado = await ImagePicker.launchCameraAsync({
       mediaTypes: ["images"],
       quality: 0.5,
+      // Cámara de atrás: la que sirve para fotografiar el equipo o la pantalla.
+      // En la web del celular abre la cámara directo (no la galería).
+      cameraType: ImagePicker.CameraType.back,
     });
     if (resultado.canceled) return;
     onChange([...fotos, resultado.assets[0].uri].slice(0, MAX_FOTOS));
@@ -225,7 +244,7 @@ export default function FotosSelector({ fotos, onChange }: FotosSelectorProps) {
             <Text style={{ color: "#6B7280", fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 4 }}>
               Elige una opción para agregar una imagen.
             </Text>
-            {Platform.OS !== "web" && (
+            {puedeTomarFoto && (
               <TouchableOpacity onPress={tomarFoto} style={actionButtonStyle}>
                 <Text style={actionButtonTextStyle}>Tomar foto</Text>
               </TouchableOpacity>
