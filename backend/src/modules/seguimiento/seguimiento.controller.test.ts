@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { esTecnico, puntosValidos, puedeRegresar, debeCerrarseSolo } from "./seguimiento.controller";
+import { esTecnico, puntosValidos, puedeRegresar, debeCerrarseSolo, sinSaltos } from "./seguimiento.controller";
 import { ubicacionesSchema, MAX_PUNTOS_POR_ENVIO } from "./seguimiento.schema";
 
 vi.mock("../../db", () => ({ db: {} }));
@@ -29,6 +29,49 @@ describe("seguimiento: ubicaciones con hora imposible se descartan", () => {
       ahora
     );
     expect(r.map((p) => p.tomada_at)).toEqual(["2026-12-21T15:04:00.000Z"]);
+  });
+});
+
+describe("seguimiento: ubicaciones imprecisas se descartan", () => {
+  it("guarda las de 50 m de error o menos y las que no traen precisión", () => {
+    const r = puntosValidos(
+      [
+        { ...punto("2026-12-21T14:59:00.000Z"), precision_m: 12 },
+        { ...punto("2026-12-21T14:59:10.000Z"), precision_m: 50 },
+        { ...punto("2026-12-21T14:59:20.000Z"), precision_m: 51 },
+        { ...punto("2026-12-21T14:59:30.000Z"), precision_m: 300 },
+        punto("2026-12-21T14:59:40.000Z"),
+      ],
+      ahora
+    );
+    expect(r.map((p) => p.tomada_at)).toEqual([
+      "2026-12-21T14:59:00.000Z",
+      "2026-12-21T14:59:10.000Z",
+      "2026-12-21T14:59:40.000Z",
+    ]);
+  });
+});
+
+describe("seguimiento: saltos del GPS se descartan", () => {
+  it("quita un punto que implica ir a más de 120 km/h y conserva los demás", () => {
+    const r = sinSaltos([
+      { lat: 3.26196, lng: -76.53938, tomada_at: "2026-12-21T14:59:00.000Z" },
+      { lat: 3.26220, lng: -76.53915, tomada_at: "2026-12-21T14:59:05.000Z" }, // ~37 m en 5 s: caminando rápido
+      { lat: 3.27200, lng: -76.53000, tomada_at: "2026-12-21T14:59:10.000Z" }, // ~1,4 km en 5 s: salto
+      { lat: 3.26240, lng: -76.53895, tomada_at: "2026-12-21T14:59:15.000Z" },
+    ]);
+    expect(r.map((p) => p.tomada_at)).toEqual([
+      "2026-12-21T14:59:00.000Z",
+      "2026-12-21T14:59:05.000Z",
+      "2026-12-21T14:59:15.000Z",
+    ]);
+  });
+
+  it("acepta el rumbo opcional y rechaza grados imposibles", () => {
+    const base = { lat: 3.26, lng: -76.53, tomada_at: "2026-12-21T14:59:00.000Z" };
+    expect(ubicacionesSchema.safeParse({ puntos: [{ ...base, rumbo: 270 }] }).success).toBe(true);
+    expect(ubicacionesSchema.safeParse({ puntos: [base] }).success).toBe(true);
+    expect(ubicacionesSchema.safeParse({ puntos: [{ ...base, rumbo: 400 }] }).success).toBe(false);
   });
 });
 

@@ -108,6 +108,7 @@ services:
         NEXT_PUBLIC_SUPPORT_WHATSAPP: ${NEXT_PUBLIC_SUPPORT_WHATSAPP:-https://wa.me/573000000000}
         NEXT_PUBLIC_SUPPORT_PHONE: ${NEXT_PUBLIC_SUPPORT_PHONE:-+57 300 000 0000}
         NEXT_PUBLIC_COMPANY: ${COMPANY:-SERVIRED}
+        NEXT_PUBLIC_MAPA_CLAVE: ${NEXT_PUBLIC_MAPA_CLAVE:-}
     container_name: hub-web
     security_opt:
       - no-new-privileges:true

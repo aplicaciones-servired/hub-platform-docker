@@ -34,7 +34,8 @@ export interface TecnicoMapa {
   en_jornada: boolean;
   jornada_inicio: string | null;
   conectado: boolean;
-  ultima_ubicacion: { lat: number; lng: number; precision_m: number | null; tomada_at: string } | null;
+  /** rumbo: hacia dónde iba o miraba (grados, 0 = norte), para el cono del mapa. null si no se sabe. */
+  ultima_ubicacion: { lat: number; lng: number; precision_m: number | null; rumbo?: number | null; tomada_at: string } | null;
   visitas: VisitaMapa[];
 }
 
@@ -70,6 +71,8 @@ export const ETIQUETA_VISITA: Record<EstadoVisita, string> = {
 
 /** Colores del mapa (también sirven en modo oscuro) */
 export const COLOR = {
+  /** Cono de dirección (azul tipo Google Maps) */
+  cono: "#3B82F6",
   conectado: "#16A34A",
   sinSenal: "#9CA3AF",
   ruta: "#4F46E5",

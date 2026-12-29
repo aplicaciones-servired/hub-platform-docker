@@ -3,8 +3,9 @@ import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../../db";
 import { jornadas, ubicaciones, desplazamientos } from "../../db/schema";
 import { logger } from "../../lib/logger";
-import type { PuntoUbicacion } from "./seguimiento.schema";
+import { PRECISION_MAXIMA_M, type PuntoUbicacion } from "./seguimiento.schema";
 import { estaEnLaSede, obtenerSede } from "./sede";
+import { distanciaMetros } from "./geo";
 
 // Seguimiento de técnicos (TecniRuta), parte del técnico:
 // - Recorrido (tabla "jornadas"): empieza solo con el primer "Iniciar ruta" y termina con "Llegué a la sede"
@@ -22,14 +23,40 @@ export function esTecnico(rol: string | undefined): boolean {
 /**
  * Descarta ubicaciones con una hora imposible (reloj del celular mal puesto):
  * más de 24 horas atrás o más de 5 minutos en el futuro.
+ * También las imprecisas (más de PRECISION_MAXIMA_M metros de error), que hacen saltar la línea del mapa.
  */
-export function puntosValidos<T extends Pick<PuntoUbicacion, "tomada_at">>(puntos: T[], ahora = new Date()): T[] {
+export function puntosValidos<T extends Pick<PuntoUbicacion, "tomada_at"> & { precision_m?: number | null }>(
+  puntos: T[],
+  ahora = new Date()
+): T[] {
   const desde = ahora.getTime() - 24 * 60 * 60 * 1000;
   const hasta = ahora.getTime() + 5 * 60 * 1000;
   return puntos.filter((p) => {
     const t = Date.parse(p.tomada_at);
-    return !Number.isNaN(t) && t >= desde && t <= hasta;
+    const precisa = p.precision_m == null || p.precision_m <= PRECISION_MAXIMA_M;
+    return !Number.isNaN(t) && t >= desde && t <= hasta && precisa;
   });
+}
+
+/** Más rápido que esto (120 km/h) entre dos puntos seguidos es un salto del GPS, no un movimiento real */
+export const VELOCIDAD_MAXIMA_MS = 120 / 3.6;
+
+/**
+ * Quita los "saltos" del GPS dentro de un paquete: un punto que implica moverse a más de 120 km/h
+ * desde el anterior que se guardó. La app ya los filtra; esto es por si llega de una versión anterior.
+ */
+export function sinSaltos<T extends { lat: number; lng: number; tomada_at: string }>(puntos: T[]): T[] {
+  const ordenados = [...puntos].sort((a, b) => Date.parse(a.tomada_at) - Date.parse(b.tomada_at));
+  const salida: T[] = [];
+  for (const p of ordenados) {
+    const anterior = salida[salida.length - 1];
+    if (anterior) {
+      const segundos = (Date.parse(p.tomada_at) - Date.parse(anterior.tomada_at)) / 1000;
+      if (segundos > 0 && distanciaMetros(anterior, p) / segundos > VELOCIDAD_MAXIMA_MS) continue;
+    }
+    salida.push(p);
+  }
+  return salida;
 }
 
 /** La jornada que el técnico tiene abierta (o null) */
@@ -176,7 +203,7 @@ export async function recibirUbicaciones(req: Request, res: Response): Promise<v
       res.status(409).json({ error: "No tienes un recorrido activo.", sin_recorrido: true });
       return;
     }
-    const puntos = puntosValidos(recibidos);
+    const puntos = sinSaltos(puntosValidos(recibidos));
     if (puntos.length > 0) {
       // Si el técnico va en una visita, sus puntos quedan marcados con ella
       const visita = await visitaEnCurso(tecnicoId);
@@ -188,6 +215,7 @@ export async function recibirUbicaciones(req: Request, res: Response): Promise<v
           lat: p.lat,
           lng: p.lng,
           precision_m: p.precision_m ?? null,
+          rumbo: p.rumbo ?? null,
           tomada_at: new Date(p.tomada_at),
         }))
       );

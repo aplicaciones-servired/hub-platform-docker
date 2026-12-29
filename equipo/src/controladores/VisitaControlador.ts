@@ -26,6 +26,14 @@ export function useVisitaTicket(ticketId: string, alCambiar?: () => void) {
     cargar();
   }, [cargar]);
 
+  // Cuando un "Llegué" que estaba sin señal por fin se envía, recargar la visita y el ticket
+  const version = jornada.version;
+  useEffect(() => {
+    if (version === 0) return;
+    cargar();
+    alCambiar?.();
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Ejecuta un paso, muestra su error y vuelve a cargar la visita (y el ticket) */
   const paso = useCallback(
     async (hacer: () => Promise<unknown>): Promise<boolean> => {
@@ -64,12 +72,29 @@ export function useVisitaTicket(ticketId: string, alCambiar?: () => void) {
         const direccion = aqui ? await jornada.direccionDe(aqui) : null;
         await servicio.iniciarRutaTicket(ticketId, aqui ? { lat: aqui.lat, lng: aqui.lng, direccion } : null);
       }),
-    /** Toma la ubicación de este momento para guardar dónde queda el punto */
-    llegue: () =>
-      paso(async () => {
+    /**
+     * "Llegué al punto": guarda dónde queda el punto y la hora.
+     * Sin señal no falla: queda guardado en el celular y se envía solo cuando vuelva la señal.
+     */
+    llegue: async (): Promise<boolean> => {
+      setOcupado(true);
+      setError(null);
+      try {
         const aqui = await jornada.ubicacionAhora();
-        await servicio.llegue(visita!.id, aqui);
-      }),
+        const enviado = await jornada.marcarLlegada(visita!.id, aqui);
+        if (enviado) {
+          await cargar();
+          await jornada.recargar();
+          alCambiar?.();
+        }
+        return true;
+      } catch (err) {
+        setError((err as Error).message);
+        return false;
+      } finally {
+        setOcupado(false);
+      }
+    },
     terminar: () => paso(() => servicio.terminarVisita(visita!.id)),
   };
 }

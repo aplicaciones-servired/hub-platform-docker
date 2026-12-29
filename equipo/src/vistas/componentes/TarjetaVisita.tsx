@@ -49,6 +49,9 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
   // ¿Va en la ruta de OTRO ticket? Entonces aquí no puede iniciar
   const vaEnOtraRuta = !!jornada.ticketEnCurso && jornada.ticketEnCurso !== ticket.id;
 
+  // "Llegué al punto" marcado sin señal, esperando para enviarse (hora en que tocó el botón)
+  const llegadaSinEnviar = visita ? (jornada.lleguesPendientes[visita.id] ?? null) : null;
+
   const punto = visita?.ubicacionPunto ?? null;
   const comoLlegar = () =>
     Linking.openURL(
@@ -76,23 +79,33 @@ export function TarjetaVisita({ ticket, usuarioId, alResolver, alCambiar }: Prop
           </>
         ))}
 
-      {visita?.estado === "en_ruta" && (
-        <>
-          <Text style={[estilos.texto, { color: t.texto }]}>
-            Vas en camino{visita.inicio ? ` desde las ${hora(visita.inicio)}` : ""}.
-          </Text>
-          {visita.salidaDesde && (
-            <Text style={[estilos.suave, { color: t.textoSuave }]}>Saliste desde {visita.salidaDesde}.</Text>
-          )}
-          <Boton texto="Llegué al punto" alPresionar={v.llegue} cargando={v.ocupado} />
-          <Boton texto="Cómo llegar (mapa)" variante="secundario" alPresionar={comoLlegar} />
-        </>
-      )}
+      {visita?.estado === "en_ruta" &&
+        (llegadaSinEnviar ? (
+          <>
+            <Text style={[estilos.texto, { color: t.texto }]}>
+              Marcaste tu llegada a las {hora(new Date(llegadaSinEnviar))}
+            </Text>
+            <Text style={[estilos.suave, { color: t.aviso }]}>
+              No hay señal: se enviará sola cuando vuelva, con la hora en que llegaste. Deja la app abierta.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={[estilos.texto, { color: t.texto }]}>
+              Vas en camino{visita.inicio ? ` desde las ${hora(visita.inicio)}` : ""}.
+            </Text>
+            {visita.salidaDesde && (
+              <Text style={[estilos.suave, { color: t.textoSuave }]}>Saliste desde {visita.salidaDesde}.</Text>
+            )}
+            <Boton texto="Llegué al punto" alPresionar={v.llegue} cargando={v.ocupado} />
+            <Boton texto="Cómo llegar (mapa)" variante="secundario" alPresionar={comoLlegar} />
+          </>
+        ))}
 
       {visita?.estado === "en_sitio" && (
         <>
           <Text style={[estilos.texto, { color: t.texto }]}>
-            Llegaste{visita.llegada ? ` a las ${hora(visita.llegada)}` : ""}. Cuando termines el trabajo, resuelve el ticket.
+            Llegaste{visita.llegada ? ` a las ${hora(visita.llegada)}` : ""}{visita.llegada ? "" : "."} Cuando termines el trabajo, resuelve el ticket.
           </Text>
           <Boton texto="Terminé: resolver ticket" alPresionar={alResolver} cargando={v.ocupado} />
         </>

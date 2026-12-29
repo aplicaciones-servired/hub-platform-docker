@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { motivoNoPuedeCambiar, motivoNoPuedeEnviar, motivoNoPuedeIniciarRuta, ESTADO_DESPUES } from "./visitas.controller";
+import { motivoNoPuedeCambiar, motivoNoPuedeEnviar, motivoNoPuedeIniciarRuta, ESTADO_DESPUES, horaDeLlegada } from "./visitas.controller";
 import { enviarDesplazamientoSchema, llegueSchema } from "./seguimiento.schema";
 
 vi.mock("../../db", () => ({ db: {} }));
@@ -65,5 +65,29 @@ describe("visitas: Iniciar ruta en cualquier ticket del técnico", () => {
     expect(motivoNoPuedeIniciarRuta(ticket, "tech-2")).toMatch(/no está asignado a ti/);
     expect(motivoNoPuedeIniciarRuta({ ...ticket, estado: "resuelto" }, "tech-1")).toMatch(/resuelto/);
     expect(motivoNoPuedeIniciarRuta({ ...ticket, en_area_desarrollo: true }, "tech-1")).toMatch(/Desarrollo/);
+  });
+});
+
+describe("visitas: hora real de \"Llegué al punto\" (enviada sin señal)", () => {
+  const ahora = new Date("2026-12-28T15:40:00.000Z");
+  const inicio = new Date("2026-12-28T15:21:00.000Z");
+
+  it("usa la hora en que el técnico tocó el botón", () => {
+    expect(horaDeLlegada("2026-12-28T15:37:00.000Z", inicio, ahora).toISOString()).toBe("2026-12-28T15:37:00.000Z");
+  });
+
+  it("sin hora usa la del servidor", () => {
+    expect(horaDeLlegada(undefined, inicio, ahora)).toEqual(ahora);
+  });
+
+  it("ignora horas imposibles: en el futuro, antes de iniciar la ruta o de hace más de 24 h", () => {
+    expect(horaDeLlegada("2026-12-28T15:50:00.000Z", inicio, ahora)).toEqual(ahora);
+    expect(horaDeLlegada("2026-12-28T15:10:00.000Z", inicio, ahora)).toEqual(ahora);
+    expect(horaDeLlegada("2026-12-27T10:00:00.000Z", null, ahora)).toEqual(ahora);
+  });
+
+  it("el formulario acepta la hora opcional", () => {
+    expect(llegueSchema.safeParse({ lat: 3.26, lng: -76.53, hora: "2026-12-28T15:37:00.000Z" }).success).toBe(true);
+    expect(llegueSchema.safeParse({ hora: "ayer" }).success).toBe(false);
   });
 });

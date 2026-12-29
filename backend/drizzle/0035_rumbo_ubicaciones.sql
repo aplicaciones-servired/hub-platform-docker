@@ -1,0 +1,1 @@
+ALTER TABLE "ubicaciones" ADD COLUMN "rumbo" smallint;

@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   doublePrecision,
   bigserial,
+  smallint,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -302,6 +303,8 @@ export const ubicaciones = pgTable(
     lat: doublePrecision("lat").notNull(),
     lng: doublePrecision("lng").notNull(),
     precision_m: integer("precision_m"),
+    /** Hacia dónde iba o miraba el técnico, en grados (0 = norte). Para el "cono" del mapa. Opcional. */
+    rumbo: smallint("rumbo"),
     tomada_at: timestamp("tomada_at").notNull(),
     recibida_at: timestamp("recibida_at").defaultNow().notNull(),
   },

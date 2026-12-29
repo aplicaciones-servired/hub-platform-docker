@@ -10,6 +10,9 @@ ARG NEXT_PUBLIC_SUPPORT_WHATSAPP
 ARG NEXT_PUBLIC_SUPPORT_PHONE
 ARG NEXT_PUBLIC_COMPANY=SERVIRED
 ENV NEXT_PUBLIC_COMPANY=${NEXT_PUBLIC_COMPANY}
+# Llave gratuita de CARTO para el mapa de Seguimiento (estilo tipo Google/Apple).
+# Opcional: vacía, el mapa usa OpenStreetMap como antes.
+ARG NEXT_PUBLIC_MAPA_CLAVE=
 COPY --from=deps /app/node_modules ./node_modules
 COPY web/ ./
 COPY shared/ ../shared/

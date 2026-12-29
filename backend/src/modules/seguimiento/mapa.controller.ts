@@ -29,10 +29,11 @@ export function hoyEnColombia(ahora = new Date()): string {
 export { distanciaMetros };
 
 /**
- * Aligera el recorrido para el mapa: quita los puntos a menos de 10 m del anterior
+ * Aligera el recorrido para el mapa: quita los puntos a menos de 4 m del anterior
  * (técnico quieto en un punto). Siempre deja el primero y el último.
+ * Antes eran 10 m; con la app tomando un punto cada ~5 m, 10 m borraba las esquinas.
  */
-export function simplificarRuta<T extends { lat: number; lng: number }>(puntos: T[], minMetros = 10): T[] {
+export function simplificarRuta<T extends { lat: number; lng: number }>(puntos: T[], minMetros = 4): T[] {
   if (puntos.length <= 2) return puntos;
   const salida: T[] = [puntos[0]];
   for (let i = 1; i < puntos.length - 1; i++) {
@@ -61,6 +62,7 @@ export async function tecnicosEnMapa(_req: Request, res: Response): Promise<void
           lat: ubicaciones.lat,
           lng: ubicaciones.lng,
           precision_m: ubicaciones.precision_m,
+          rumbo: ubicaciones.rumbo,
           tomada_at: ubicaciones.tomada_at,
         })
         .from(ubicaciones)
@@ -99,7 +101,7 @@ export async function tecnicosEnMapa(_req: Request, res: Response): Promise<void
         en_jornada: !!jornada,
         conectado: !!jornada && estaConectado(ultima?.tomada_at, ahora),
         ultima_ubicacion: ultima
-          ? { lat: ultima.lat, lng: ultima.lng, precision_m: ultima.precision_m, tomada_at: ultima.tomada_at }
+          ? { lat: ultima.lat, lng: ultima.lng, precision_m: ultima.precision_m, rumbo: ultima.rumbo, tomada_at: ultima.tomada_at }
           : null,
         visitas: visitas.filter((v) => v.tecnico_id === t.id),
       };

@@ -6,6 +6,8 @@ export interface PuntoGps {
   lat: number;
   lng: number;
   precision_m?: number;
+  /** Hacia dónde va o mira el técnico, en grados (0 = norte, 90 = oriente). Opcional. */
+  rumbo?: number;
   /** Hora en que el celular la tomó (ISO) */
   tomada_at: string;
 }
@@ -83,9 +85,15 @@ export class SeguimientoServicio {
     );
   }
 
-  /** "Llegué al punto": con la ubicación si el GPS respondió */
-  async llegue(id: string, ubicacion: { lat: number; lng: number } | null): Promise<void> {
-    await this.api.post(`/seguimiento/visitas/${id}/llegue`, ubicacion ? { lat: ubicacion.lat, lng: ubicacion.lng } : {});
+  /**
+   * "Llegué al punto": con la ubicación si el GPS respondió y la hora en que tocó el botón
+   * (si no había señal se envía después, y así queda la hora real de llegada).
+   */
+  async llegue(id: string, ubicacion: { lat: number; lng: number } | null, hora: string): Promise<void> {
+    await this.api.post(`/seguimiento/visitas/${id}/llegue`, {
+      ...(ubicacion ? { lat: ubicacion.lat, lng: ubicacion.lng } : {}),
+      hora,
+    });
   }
 
   /** "Terminé": la API pide que el ticket ya esté resuelto */

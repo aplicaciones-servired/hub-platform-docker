@@ -35,7 +35,8 @@ describe("mapa: recorrido", () => {
   });
 
   it("quita los puntos de cuando el técnico está quieto, deja el primero y el último", () => {
-    const quieto = Array.from({ length: 5 }, (_, i) => ({ lat: plaza.lat + i * 0.00001, lng: plaza.lng }));
+    // Quieto: se mueve medio metro por el error del GPS (el límite ahora es 4 m)
+    const quieto = Array.from({ length: 5 }, (_, i) => ({ lat: plaza.lat + i * 0.000005, lng: plaza.lng }));
     const lejos = { lat: plaza.lat + 0.01, lng: plaza.lng };
     const r = simplificarRuta([...quieto, lejos]);
     expect(r[0]).toBe(quieto[0]);

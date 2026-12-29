@@ -60,8 +60,9 @@ Ya están como `parameters` del `Jenkinsfile`, se cambian desde
 | `DRY_RUN` | `false` | Construye imágenes sin tocar producción |
 | `SUPPORT_WHATSAPP` | `https://wa.me/573000000000` | **Va incrustado en el bundle** |
 | `SUPPORT_PHONE` | `+57 300 000 0000` | **Va incrustado en el bundle** |
+| `MAPA_CLAVE` | (vacío) | Llave gratuita de CARTO para el mapa de Seguimiento (estilo tipo Google/Apple). Se pide en carto.com/basemaps/apikey. Vacía = mapa de OpenStreetMap. **Va incrustado en el bundle** |
 
-Los dos últimos son build args: cambian el bundle del frontend, así que
+Los tres últimos son build args: cambian el bundle del frontend, así que
 **cambiarlos exige un rebuild**, no solo un reinicio de contenedores.
 
 Si prefieres sacarlos del job, están como constantes en el bloque `environment`

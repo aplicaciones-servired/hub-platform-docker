@@ -2,11 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { SeguimientoServicio, MAX_POR_ENVIO, type Jornada, type PuntoGps } from "../servicios/SeguimientoServicio";
 import { ErrorApi } from "../servicios/ApiCliente";
-import { GpsServicio, agregarAlPaquete } from "../servicios/GpsServicio";
+import { GpsServicio, agregarAlPaquete, esPrecisa, vale } from "../servicios/GpsServicio";
 
-/** Cada cuánto se toma la ubicación y cada cuánto se envía el paquete (igual que TecniRuta, en paquetes) */
-const TOMAR_CADA_MS = 10_000;
-const ENVIAR_CADA_MS = 30_000;
+/**
+ * El GPS se sigue de forma continua (un aviso cada ~5 m; en las esquinas se guarda aunque sea seguido).
+ * Cada 5 s se envía lo que haya, para que el coordinador lo vea casi en vivo (5 a 10 s de atraso).
+ * Si el celular está quieto, el GPS no avisa nada: el "latido" pide una ubicación cada 20 s
+ * para que en el mapa no aparezca "sin señal" mientras está trabajando en un punto.
+ */
+const ENVIAR_CADA_MS = 5_000;
+const LATIDO_CADA_MS = 20_000;
+/** El primer punto (al iniciar la ruta) se acepta con más error, para que aparezca de una vez en el mapa */
+const PRECISION_PRIMER_PUNTO_M = 100;
 const ETIQUETA_PANTALLA = "jornada";
 
 interface EstadoJornada {
@@ -23,6 +30,12 @@ interface EstadoJornada {
   ultimoEnvio: Date | null;
   /** Ubicaciones guardadas en el celular esperando señal */
   pendientes: number;
+  /** "Llegué al punto" marcados sin señal, por visita (hora en que tocó el botón). Se envían solos al volver la señal. */
+  lleguesPendientes: Record<string, string>;
+  /** Sube cada vez que se envía un "Llegué" pendiente, para que la pantalla del ticket se actualice */
+  version: number;
+  /** "Llegué al punto": lo envía, o lo deja guardado si no hay señal. Devuelve true si ya llegó a la API. */
+  marcarLlegada: (visitaId: string, ubicacion: PuntoGps | null) => Promise<boolean>;
   /** Pide permiso de ubicación (antes de "Iniciar ruta"). true si lo dio. */
   pedirPermiso: () => Promise<boolean>;
   /** "Llegué a la sede" */
@@ -38,8 +51,9 @@ const ContextoJornada = createContext<EstadoJornada | null>(null);
 
 /**
  * Controla el recorrido del técnico en toda la app. En la sede no se rastrea.
- * Con el primer "Iniciar ruta" empieza: toma la ubicación cada 10 s, la envía cada 30 s
+ * Con el primer "Iniciar ruta" empieza: sigue el GPS, envía cada 5 s (casi en vivo para el coordinador)
  * y mantiene la pantalla encendida (en Expo Go el GPS solo funciona con la app abierta).
+ * Sin señal no se pierde nada: las ubicaciones y los "Llegué al punto" se guardan y se envían al volver.
  * Termina con "Llegué a la sede", o solo cuando el celular entra a la sede después de resolver.
  */
 export function ProveedorJornada({ children }: { children: ReactNode }) {
@@ -53,8 +67,17 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [ultimoEnvio, setUltimoEnvio] = useState<Date | null>(null);
   const [pendientes, setPendientes] = useState(0);
+  const [lleguesPendientes, setLleguesPendientes] = useState<Record<string, string>>({});
+  const [version, setVersion] = useState(0);
   const paquete = useRef<PuntoGps[]>([]);
   const enviando = useRef(false);
+  /** La ubicación más reciente que dio el GPS (para "Llegué al punto" sin esperar) y la anterior (para ver si dobló) */
+  const ultimoPunto = useRef<PuntoGps | null>(null);
+  const penultimoPunto = useRef<PuntoGps | null>(null);
+  /** Hacia dónde apunta el celular según la brújula (para el cono del mapa cuando está quieto) */
+  const brujula = useRef<number | null>(null);
+  /** Los "Llegué" sin enviar: visita → ubicación y hora */
+  const llegadas = useRef<Record<string, { ubicacion: PuntoGps | null; hora: string }>>({});
 
   const recargar = useCallback(async () => {
     try {
@@ -73,11 +96,36 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     recargar();
   }, [recargar]);
 
+  /** Envía los "Llegué" que quedaron sin señal. Los que la API ya no acepta (la visita cambió) se descartan. */
+  const enviarLlegadas = useCallback(async () => {
+    const ids = Object.keys(llegadas.current);
+    if (ids.length === 0) return;
+    let alguno = false;
+    for (const id of ids) {
+      const l = llegadas.current[id];
+      try {
+        await servicio.llegue(id, l.ubicacion, l.hora);
+        delete llegadas.current[id];
+        alguno = true;
+      } catch (err) {
+        if (err instanceof ErrorApi && err.estado === 0) break; // sigue sin señal: se reintenta después
+        delete llegadas.current[id]; // la visita ya no está en ruta (la cancelaron o ya se marcó): no reintentar
+        alguno = true;
+      }
+    }
+    setLleguesPendientes(Object.fromEntries(Object.entries(llegadas.current).map(([id, l]) => [id, l.hora])));
+    if (alguno) {
+      await recargar();
+      setVersion((v) => v + 1);
+    }
+  }, [servicio, recargar]);
+
   /** Envía lo que haya en el paquete, de a 60. Si falla (sin señal), lo deja para el siguiente intento. */
   const enviar = useCallback(async () => {
-    if (enviando.current || paquete.current.length === 0) return;
+    if (enviando.current) return;
     enviando.current = true;
     try {
+      await enviarLlegadas(); // primero los "Llegué" pendientes, para que los puntos queden en el tramo correcto
       while (paquete.current.length > 0) {
         const lote = paquete.current.slice(0, MAX_POR_ENVIO);
         const r = await servicio.enviarUbicaciones(lote);
@@ -100,31 +148,74 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       enviando.current = false;
       setPendientes(paquete.current.length);
     }
-  }, [servicio, recargar]);
+  }, [servicio, recargar, enviarLlegadas]);
 
-  // Mientras el recorrido está activo: tomar ubicación cada 10 s, enviar cada 30 s y pantalla encendida.
+  // Mientras el recorrido está activo: seguir el GPS, enviar cada 10 s y mantener la pantalla encendida.
   // Depende del id (no del objeto), para no reiniciar el rastreo cada vez que se recarga.
   const jornadaId = jornada?.id ?? null;
   useEffect(() => {
     if (!jornadaId) return;
     let activo = true;
+    let dejarDeSeguir: (() => void) | null = null;
+    let dejarBrujula: (() => void) | null = null;
     activateKeepAwakeAsync(ETIQUETA_PANTALLA).catch(() => undefined);
 
-    const tomar = async () => {
-      const punto = await gps.tomar();
-      if (!activo || !punto) return;
-      paquete.current = agregarAlPaquete(paquete.current, [punto]);
+    const guardar = (punto: PuntoGps, maximo?: number) => {
+      if (!activo || !esPrecisa(punto, maximo)) return; // muy impreciso: haría saltar la línea
+      if (!vale(ultimoPunto.current, penultimoPunto.current, punto)) return; // salto del GPS, repetido o muy seguido
+      // Quieto, el GPS no sabe hacia dónde mira: se usa la brújula
+      const conRumbo = punto.rumbo == null && brujula.current != null ? { ...punto, rumbo: brujula.current } : punto;
+      penultimoPunto.current = ultimoPunto.current;
+      ultimoPunto.current = conRumbo;
+      paquete.current = agregarAlPaquete(paquete.current, [conRumbo]);
       setPendientes(paquete.current.length);
     };
 
-    tomar().then(enviar);
-    const relojTomar = setInterval(tomar, TOMAR_CADA_MS);
+    gps
+      .seguirBrujula((g) => (brujula.current = g))
+      .then((parar) => {
+        if (activo) dejarBrujula = parar;
+        else parar();
+      })
+      .catch(() => undefined);
+
+    // 1) De una vez: la última ubicación que el celular ya conoce, y se envía sin esperar los 10 s
+    gps
+      .ultimaConocida()
+      .then((p) => {
+        if (p) guardar(p, PRECISION_PRIMER_PUNTO_M);
+        return enviar();
+      })
+      .catch(() => undefined);
+
+    // 2) Seguir el GPS mientras se mueve
+    gps
+      .seguir((p) => guardar(p))
+      .then((parar) => {
+        if (activo) dejarDeSeguir = parar;
+        else parar();
+      })
+      .catch(() => undefined);
+
+    // 3) Latido: si el GPS lleva 20 s sin avisar (quieto en un punto), pedir una ubicación
+    const latido = setInterval(async () => {
+      const u = ultimoPunto.current;
+      if (u && Date.now() - Date.parse(u.tomada_at) < LATIDO_CADA_MS) return;
+      const p = await gps.tomar();
+      if (p) guardar(p);
+    }, LATIDO_CADA_MS);
+
     const relojEnviar = setInterval(enviar, ENVIAR_CADA_MS);
     return () => {
       activo = false;
-      clearInterval(relojTomar);
+      dejarDeSeguir?.();
+      dejarBrujula?.();
+      clearInterval(latido);
       clearInterval(relojEnviar);
       deactivateKeepAwake(ETIQUETA_PANTALLA);
+      ultimoPunto.current = null;
+      penultimoPunto.current = null;
+      brujula.current = null;
     };
   }, [jornadaId, gps, enviar]);
 
@@ -153,7 +244,33 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     }
   }, [enviar, servicio]);
 
-  const ubicacionAhora = useCallback(() => gps.tomar(), [gps]);
+  /**
+   * La ubicación de este momento, lo más rápido posible:
+   * la del GPS si tiene menos de 30 s, si no la última que conoce el celular (1 min),
+   * si no una lectura nueva (máximo 8 s) y, como último recurso, la conocida de los últimos 5 min.
+   */
+  const ubicacionAhora = useCallback(async (): Promise<PuntoGps | null> => {
+    const u = ultimoPunto.current;
+    if (u && Date.now() - Date.parse(u.tomada_at) < 30_000) return u;
+    return (await gps.ultimaConocida(60_000)) ?? (await gps.tomar()) ?? (await gps.ultimaConocida(5 * 60_000));
+  }, [gps]);
+
+  const marcarLlegada = useCallback(
+    async (visitaId: string, ubicacion: PuntoGps | null): Promise<boolean> => {
+      const hora = new Date().toISOString(); // la hora en que tocó el botón, aunque se envíe después
+      try {
+        await servicio.llegue(visitaId, ubicacion, hora);
+        return true;
+      } catch (err) {
+        if (!(err instanceof ErrorApi) || err.estado !== 0) throw err; // un error de verdad: se muestra
+        // Sin señal: se guarda con su hora y ubicación y se envía solo cuando vuelva la señal
+        llegadas.current[visitaId] = { ubicacion, hora };
+        setLleguesPendientes((antes) => ({ ...antes, [visitaId]: hora }));
+        return false;
+      }
+    },
+    [servicio]
+  );
   const direccionDe = useCallback((punto: { lat: number; lng: number }) => gps.direccion(punto), [gps]);
 
   const valor = useMemo(
@@ -166,13 +283,16 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       error,
       ultimoEnvio,
       pendientes,
+      lleguesPendientes,
+      version,
+      marcarLlegada,
       pedirPermiso,
       terminar,
       ubicacionAhora,
       direccionDe,
       recargar,
     }),
-    [jornada, ticketEnCurso, puedeRegresar, cargando, ocupado, error, ultimoEnvio, pendientes, pedirPermiso, terminar, ubicacionAhora, direccionDe, recargar]
+    [jornada, ticketEnCurso, puedeRegresar, cargando, ocupado, error, ultimoEnvio, pendientes, lleguesPendientes, version, marcarLlegada, pedirPermiso, terminar, ubicacionAhora, direccionDe, recargar]
   );
   return <ContextoJornada.Provider value={valor}>{children}</ContextoJornada.Provider>;
 }

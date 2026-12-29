@@ -26,8 +26,10 @@ const MapaSeguimiento = dynamic(() => import("@/components/MapaSeguimiento"), {
   loading: () => <div className="h-full min-h-[520px] rounded-xl bg-gray-100 dark:bg-gray-800 animate-pulse" />,
 });
 
-/** Igual que TecniRuta: el mapa se actualiza solo cada 15 s */
+/** Vista general: el mapa se actualiza solo cada 15 s */
 const ACTUALIZAR_CADA_MS = 15_000;
+/** Con un técnico elegido: cada 3 s (casi en vivo; el celular envía cada 5 s) */
+const ACTUALIZAR_ELEGIDO_CADA_MS = 3_000;
 
 export default function SeguimientoPage() {
   const [tecnicos, setTecnicos] = useState<TecnicoMapa[]>([]);
@@ -67,18 +69,19 @@ export default function SeguimientoPage() {
     }
   }, [seleccionadoId, fecha]);
 
-  // Técnicos: al entrar y cada 15 s
+  // Técnicos: al entrar y cada 15 s (cada 3 s si hay uno elegido, para seguirlo casi en vivo)
+  const cadaMs = seleccionadoId ? ACTUALIZAR_ELEGIDO_CADA_MS : ACTUALIZAR_CADA_MS;
   useEffect(() => {
     cargarTecnicos();
-    const reloj = setInterval(cargarTecnicos, ACTUALIZAR_CADA_MS);
+    const reloj = setInterval(cargarTecnicos, cadaMs);
     return () => clearInterval(reloj);
-  }, [cargarTecnicos]);
+  }, [cargarTecnicos, cadaMs]);
 
-  // Recorrido: al elegir técnico o fecha; si es hoy, también cada 15 s
+  // Recorrido: al elegir técnico o fecha; si es hoy, también cada 3 s
   useEffect(() => {
     cargarRuta();
     if (fecha !== hoyColombia()) return;
-    const reloj = setInterval(cargarRuta, ACTUALIZAR_CADA_MS);
+    const reloj = setInterval(cargarRuta, ACTUALIZAR_ELEGIDO_CADA_MS);
     return () => clearInterval(reloj);
   }, [cargarRuta, fecha]);
 

@@ -171,6 +171,21 @@ export async function misVisitas(req: Request, res: Response): Promise<void> {
 }
 
 /**
+ * La hora de "Llegué al punto". Si el técnico no tenía señal, la app envía después la hora en que tocó el botón.
+ * Se usa esa hora si es creíble: no en el futuro (5 min de margen), no antes de iniciar la ruta y no de hace más de 24 h.
+ * Si no llegó o no es creíble, se usa la hora del servidor.
+ */
+export function horaDeLlegada(hora: string | undefined, inicioRuta: Date | null, ahora = new Date()): Date {
+  if (!hora) return ahora;
+  const t = Date.parse(hora);
+  if (Number.isNaN(t)) return ahora;
+  if (t > ahora.getTime() + 5 * 60 * 1000) return ahora;
+  if (t < ahora.getTime() - 24 * 60 * 60 * 1000) return ahora;
+  if (inicioRuta && t < inicioRuta.getTime()) return ahora;
+  return new Date(t);
+}
+
+/**
  * Cambia el estado de una visita (iniciar, llegué, terminar o cancelar).
  * Solo el técnico de la visita (o el coordinador, para cancelar).
  */
@@ -227,8 +242,8 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
     }
 
     if (accion === "llegue") {
-      cambios.llegada_at = ahora;
-      const { lat, lng } = req.body as { lat?: number; lng?: number };
+      const { lat, lng, hora } = req.body as { lat?: number; lng?: number; hora?: string };
+      cambios.llegada_at = horaDeLlegada(hora, visita.inicio_at);
       if (typeof lat === "number" && typeof lng === "number") {
         cambios.llegada_lat = lat;
         cambios.llegada_lng = lng;

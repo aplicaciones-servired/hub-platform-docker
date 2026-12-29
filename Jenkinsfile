@@ -65,6 +65,11 @@ pipeline {
             defaultValue: '+57 316 616 6514',
             description: 'Teléfono de soporte incrustado en el bundle (NEXT_PUBLIC_SUPPORT_PHONE).'
         )
+        string(
+            name: 'MAPA_CLAVE',
+            defaultValue: '',
+            description: 'Llave gratuita de CARTO para el mapa de Seguimiento (NEXT_PUBLIC_MAPA_CLAVE). Vacía = OpenStreetMap.'
+        )
     }
 
     environment {
@@ -215,7 +220,8 @@ pipeline {
                     build_img web    .        web/Dockerfile \
                         "NEXT_PUBLIC_SUPPORT_WHATSAPP=$SUPPORT_WHATSAPP" \
                         "NEXT_PUBLIC_SUPPORT_PHONE=$SUPPORT_PHONE" \
-                        "NEXT_PUBLIC_COMPANY=$COMPANY"
+                        "NEXT_PUBLIC_COMPANY=$COMPANY" \
+                        "NEXT_PUBLIC_MAPA_CLAVE=${MAPA_CLAVE:-}"
                     build_img mobile .        mobile/Dockerfile.web \
                         "EXPO_PUBLIC_API_URL=/api" \
                         "EXPO_PUBLIC_COMPANY=$COMPANY"
@@ -387,6 +393,11 @@ pipeline {
                             dump_diag
                             exit 1
                         fi
+
+                        # Recargar nginx del edge: `docker compose up -d` no reinicia el contenedor
+                        # cuando solo cambian archivos montados en nginx/conf.d/.
+                        $DC exec -T edge nginx -t
+                        $DC exec -T edge nginx -s reload
                     '''
                 }
             }
