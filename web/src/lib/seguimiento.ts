@@ -185,6 +185,69 @@ export function lineaDeTiempo(ruta: Pick<RutaDelDia, "jornadas" | "visitas">): E
   return eventos.sort((a, b) => new Date(a.hora).getTime() - new Date(b.hora).getTime());
 }
 
+/** El recorrido de UN ticket dentro del día: desde que salió hacia el punto hasta la siguiente salida (o la sede) */
+export interface RecorridoTicket {
+  visita: VisitaMapa;
+  numero: number;
+  color: string;
+  /** Desde cuándo y hasta cuándo son suyos los puntos del mapa (hasta = null: todavía sigue) */
+  desde: string;
+  hasta: string | null;
+  /** Los pasos de este ticket (salió, llegó, resolvió y, si fue el último, llegó a la sede) */
+  eventos: EventoDia[];
+  /** Es el que va ahora (en camino, en el punto o regresando a la sede) */
+  actual: boolean;
+  enCamino: number;
+  resolviendo: number | null;
+}
+
+/**
+ * Agrupa el día por ticket, para no ver todas las líneas encima en el mapa:
+ * cada ticket lleva sus pasos y el regreso a la sede queda con el último que resolvió.
+ */
+export function recorridosPorTicket(ruta: Pick<RutaDelDia, "jornadas" | "visitas">, ahora = new Date()): RecorridoTicket[] {
+  const tramos = tramosDelDia(ruta.visitas);
+  const todos = lineaDeTiempo(ruta);
+  return tramos.map(({ visita: v, numero, color }, i) => {
+    const desde = v.inicio_at!;
+    const siguiente = tramos[i + 1]?.visita.inicio_at ?? null;
+    // La llegada a la sede que viene después de este ticket (y antes del siguiente) es parte de su recorrido
+    const sede = ruta.jornadas
+      .map((j) => j.fin_at)
+      .filter((f): f is string => !!f && f >= desde && (!siguiente || f < siguiente))
+      .sort()[0];
+    const hasta = siguiente ?? sede ?? null;
+    const eventos = todos.filter(
+      (e) => (e.numero === numero && e.tipo !== "sede") || (e.tipo === "sede" && sede != null && e.hora === sede)
+    );
+    const recorridoAbierto = ruta.jornadas.some((j) => !j.fin_at);
+    const enCurso = v.estado === "en_ruta" || v.estado === "en_sitio";
+    return {
+      visita: v,
+      numero,
+      color,
+      desde,
+      hasta,
+      eventos,
+      // Va en este ticket, o ya lo resolvió y viene de regreso a la sede (es el último y el recorrido sigue abierto)
+      actual: enCurso || (i === tramos.length - 1 && recorridoAbierto && hasta == null),
+      enCamino: v.inicio_at ? Math.max(0, new Date(v.llegada_at ?? ahora.toISOString()).getTime() - new Date(v.inicio_at).getTime()) : 0,
+      resolviendo: tiempoResolviendo(v),
+    };
+  });
+}
+
+/** El ticket que se muestra por defecto: el que va ahora o, si no hay, el último del día */
+export function recorridoPorDefecto(recorridos: RecorridoTicket[]): RecorridoTicket | null {
+  return recorridos.find((r) => r.actual) ?? recorridos[recorridos.length - 1] ?? null;
+}
+
+/** ¿Este punto del mapa es del recorrido de ese ticket? */
+export function puntoDelRecorrido(p: { tomada_at: string }, r: Pick<RecorridoTicket, "desde" | "hasta">): boolean {
+  const t = new Date(p.tomada_at).getTime();
+  return t >= new Date(r.desde).getTime() && (r.hasta == null || t <= new Date(r.hasta).getTime());
+}
+
 /** Cómo está el técnico ahora: lo que se muestra debajo de su nombre */
 export function estadoTecnico(t: TecnicoMapa, ahora = new Date()): { texto: string; color: string } {
   if (!t.en_jornada) return { texto: "En la sede", color: COLOR.sinSenal };

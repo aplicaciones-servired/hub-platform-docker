@@ -13,6 +13,8 @@ import {
   tiempoResolviendo,
   salidaDe,
   tramosDelDia,
+  puntoDelRecorrido,
+  type RecorridoTicket,
   type Coordenada,
   type RutaDelDia,
   type TecnicoMapa,
@@ -23,6 +25,8 @@ interface Props {
   sede: Coordenada | null;
   seleccionadoId: string | null;
   ruta: RutaDelDia | null;
+  /** El recorrido de un ticket para ver solo ese en el mapa (null = todo el día) */
+  recorrido?: RecorridoTicket | null;
   onSeleccionar: (id: string) => void;
   /** Modo "Marcar la sede": el siguiente clic en el mapa elige dónde queda */
   marcandoSede: boolean;
@@ -171,7 +175,7 @@ function useModoOscuro(): boolean {
  * - Estilo tipo Google / Apple (CARTO), claro u oscuro según el panel; sin llave, OpenStreetMap con filtro suave.
  * - Cono de dirección hacia donde va o mira el técnico, y la línea que crece detrás de su círculo.
  */
-export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, onSeleccionar, marcandoSede, onMarcarSede }: Props) {
+export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, recorrido = null, onSeleccionar, marcandoSede, onMarcarSede }: Props) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<L.Map | null>(null);
   const capaTecnicos = useRef<L.LayerGroup | null>(null);
@@ -229,6 +233,10 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
     if (!contenedor.current || mapa.current) return;
     const m = L.map(contenedor.current, { zoomControl: false }).setView(CENTRO_INICIAL, ZOOM_INICIAL);
     L.control.zoom({ position: "bottomright" }).addTo(m);
+    // El técnico (círculo y cono) va por encima de la casita de la sede y de los números,
+    // para que no quede tapado cuando está en la sede o en el punto
+    m.createPane("conos").style.zIndex = "640";
+    m.createPane("tecnicos").style.zIndex = "650";
     capaRuta.current = L.layerGroup().addTo(m);
     capaPunta.current = L.layerGroup().addTo(m);
     capaSede.current = L.layerGroup().addTo(m);
@@ -328,7 +336,7 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
           const desde = marcadores.current.get(t.id)?.getLatLng() ?? destino;
           conos.current.set(
             t.id,
-            L.polygon(puntosCono(desde, rumbo), { stroke: false, fillColor: colorCono, fillOpacity: 0.28, interactive: false }).addTo(capa)
+            L.polygon(puntosCono(desde, rumbo), { pane: "conos", stroke: false, fillColor: colorCono, fillOpacity: 0.28, interactive: false }).addTo(capa)
           );
         }
       } else {
@@ -344,7 +352,7 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
         existente.bringToFront();
         deslizar(t.id, existente, destino);
       } else {
-        const nuevo = L.circleMarker(destino, estilo)
+        const nuevo = L.circleMarker(destino, { ...estilo, pane: "tecnicos" })
           .bindTooltip(etiqueta, { permanent: true, direction: "top", offset: [0, -10], className: "mapa-etiqueta" })
           .on("click", () => alSeleccionar.current(t.id))
           .addTo(capa);
@@ -393,23 +401,27 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
     finRuta.current = null;
     if (!ruta) return;
 
-    const tramos = tramosDelDia(ruta.visitas);
+    // Solo el ticket elegido (si hay uno): sus puntos y su número; si no, todo el día
+    const tramos = tramosDelDia(ruta.visitas).filter((t) => !recorrido || t.visita.id === recorrido.visita.id);
     const colorDe = new Map(tramos.map((t) => [t.visita.id, t.color]));
+    const puntos = recorrido ? ruta.puntos.filter((p) => puntoDelRecorrido(p, recorrido)) : ruta.puntos;
+    // Fuera de un tramo (regreso a la sede) la línea va gris; dentro del ticket elegido, del color del ticket
+    const colorRegreso = recorrido ? recorrido.color : undefined;
 
     // Partir el recorrido en pedazos seguidos del mismo tramo (o "libre")
     let pedazo: L.LatLngTuple[] = [];
     let clave: string | null | undefined;
     const estiloDe = (c: string | null | undefined): L.PolylineOptions => {
       const color = c ? colorDe.get(c) : undefined;
-      return color
-        ? { color, weight: 5, opacity: 0.9, lineCap: "round", lineJoin: "round" }
-        : { color: COLOR.libre, weight: 3, opacity: 0.8, dashArray: "6 8", lineCap: "round", lineJoin: "round" };
+      if (color) return { color, weight: 5, opacity: 0.9, lineCap: "round", lineJoin: "round" };
+      // Regreso a la sede: punteado (del color del ticket si se ve uno solo)
+      return { color: colorRegreso ?? COLOR.libre, weight: 3, opacity: 0.8, dashArray: "6 8", lineCap: "round", lineJoin: "round" };
     };
     const dibujar = () => {
       if (pedazo.length < 2) return;
       L.polyline(suavizar(pedazo), estiloDe(clave)).addTo(capa);
     };
-    for (const p of ruta.puntos) {
+    for (const p of puntos) {
       const id = p.desplazamiento_id && colorDe.has(p.desplazamiento_id) ? p.desplazamiento_id : null;
       if (clave !== undefined && id !== clave) {
         const ultimo = pedazo[pedazo.length - 1];
@@ -422,8 +434,8 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
     dibujar();
 
     // Dónde termina el recorrido: desde ahí la "punta" de la línea sigue al círculo del técnico mientras se mueve
-    const ultimo = ruta.puntos[ruta.puntos.length - 1];
-    const enRuta = ruta.jornadas.some((j) => !j.fin_at);
+    const ultimo = puntos[puntos.length - 1];
+    const enRuta = ruta.jornadas.some((j) => !j.fin_at) && (!recorrido || recorrido.actual);
     if (ultimo && enRuta) {
       finRuta.current = { tecnicoId: ruta.tecnico.id, punto: L.latLng(ultimo.lat, ultimo.lng), estilo: estiloDe(clave) };
       const circulo = marcadores.current.get(ruta.tecnico.id);
@@ -456,18 +468,19 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
     }
 
     // Encuadrar el recorrido cuando se elige otro técnico u otra fecha (no en cada actualización)
-    const claveVista = `${ruta.tecnico.id}-${ruta.fecha}`;
+    const claveVista = `${ruta.tecnico.id}-${ruta.fecha}-${recorrido?.visita.id ?? "todo"}`;
     if (encuadrado.current !== claveVista) {
-      const todos: L.LatLngTuple[] = ruta.puntos.map((p) => [p.lat, p.lng]);
+      const todos: L.LatLngTuple[] = puntos.map((p) => [p.lat, p.lng]);
       for (const { visita: v } of tramos) {
         if (v.llegada_lat != null && v.llegada_lng != null) todos.push([v.llegada_lat, v.llegada_lng]);
       }
-      if (todos.length > 0) m.fitBounds(L.latLngBounds(todos), { padding: [60, 60], maxZoom: 16 });
+      // Un solo ticket se ve más de cerca (sus calles); todo el día, un poco más lejos
+      if (todos.length > 0) m.fitBounds(L.latLngBounds(todos), { padding: [60, 60], maxZoom: recorrido ? 18 : 16 });
       encuadrado.current = claveVista;
     }
     // acompanar solo lee refs: no hace falta repetir el efecto cuando cambia
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ruta]);
+  }, [ruta, recorrido?.visita.id, recorrido?.desde, recorrido?.hasta, recorrido?.actual]);
 
   return (
     <div className={`relative h-full w-full ${oscuro ? "mapa-oscuro" : ""}`}>

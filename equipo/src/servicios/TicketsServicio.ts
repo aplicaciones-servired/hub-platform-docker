@@ -1,6 +1,26 @@
 import { ApiCliente } from "./ApiCliente";
 import { Ticket, type DatosTicket, type EstadoTicket } from "../modelos/Ticket";
 
+/** Un punto de venta que coincide con el código escrito (para "Nuevo ticket") */
+export interface Sucursal {
+  documento: string;
+  nombre: string;
+}
+
+/** Lo que se envía al crear un ticket desde la app (lo mismo que pide el formulario del panel) */
+export interface DatosNuevoTicket {
+  /** Código de la sucursal del punto: el ticket queda a nombre de ese punto */
+  documento: string;
+  punto_venta: string;
+  reportante_nombre: string;
+  reportante_cedula: string;
+  telefono: string;
+  categoria: string;
+  descripcion: string;
+  /** Llaves de las fotos ya subidas */
+  imagenes: string[];
+}
+
 /** Las pestañas de la lista de tickets */
 export type Bandeja = "mios" | "sin_asignar" | "resueltos";
 
@@ -48,6 +68,28 @@ export class TicketsServicio {
 
   async cambiarEstado(id: string, estado: Exclude<EstadoTicket, "resuelto" | "abierto">): Promise<Ticket> {
     return Ticket.desde(await this.api.patch<DatosTicket>(`/incidents/${id}`, { estado }));
+  }
+
+  /** Los puntos de venta cuyo código o nombre contiene lo escrito (máximo 5, igual que en el panel) */
+  async buscarSucursales(texto: string): Promise<Sucursal[]> {
+    if (!texto.trim()) return [];
+    return this.api.get<Sucursal[]>(`/auth/sucursales?q=${encodeURIComponent(texto.trim())}`);
+  }
+
+  /** Crea un ticket a nombre de un punto de venta. La API lo deja asignado al técnico y En proceso. */
+  async crear(datos: DatosNuevoTicket): Promise<Ticket> {
+    return Ticket.desde(
+      await this.api.post<DatosTicket>("/incidents", {
+        documento: datos.documento.trim(),
+        punto_venta: datos.punto_venta,
+        reportante_nombre: datos.reportante_nombre.trim(),
+        reportante_cedula: datos.reportante_cedula.trim(),
+        telefono: datos.telefono.trim(),
+        categoria: datos.categoria,
+        descripcion: datos.descripcion.trim(),
+        ...(datos.imagenes.length > 0 ? { imagenes: datos.imagenes } : {}),
+      })
+    );
   }
 
   /** Resolver: la solución es obligatoria; las fotos son las llaves que devolvió la subida */

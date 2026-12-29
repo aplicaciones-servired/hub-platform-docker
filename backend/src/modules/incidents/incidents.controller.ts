@@ -73,25 +73,39 @@ export async function createIncident(
 ): Promise<void> {
   try {
     // Un admin puede abrir un ticket A NOMBRE DE un usuario (documento en el
-    // body); para usuarios normales el documento se ignora y el ticket es suyo
+    // body); para usuarios normales el documento se ignora y el ticket es suyo.
+    // El técnico (app de técnicos) también lo abre a nombre de un punto de venta, escribiendo
+    // el código de la sucursal como en el panel, y el ticket queda asignado a él.
+    const esTecnicoCreando = req.user!.rol === "tecnico";
+    const puedeANombreDeOtro = isAdminRole(req.user!.rol) || hasFullAccess(req.user) || esTecnicoCreando;
     const targetDocumento =
-      (isAdminRole(req.user!.rol) || hasFullAccess(req.user)) &&
+      puedeANombreDeOtro &&
       typeof req.body.documento === "string" &&
       req.body.documento.trim().length > 0
         ? req.body.documento.trim()
         : undefined;
 
+    if (esTecnicoCreando && !targetDocumento) {
+      res.status(400).json({ error: "Escribe el código de la sucursal del punto de venta." });
+      return;
+    }
+
     let owner: { id: string; nombre: string; documento: string } | undefined;
 
     if (targetDocumento) {
       const [targetUser] = await db
-        .select({ id: users.id, nombre: users.nombre, documento: users.documento })
+        .select({ id: users.id, nombre: users.nombre, documento: users.documento, rol: users.rol })
         .from(users)
         .where(and(eq(users.documento, targetDocumento), isNull(users.deleted_at)))
         .limit(1);
 
       if (!targetUser) {
         res.status(404).json({ error: "No existe un usuario con ese documento" });
+        return;
+      }
+      // El técnico solo abre tickets a nombre de puntos de venta (no de otro técnico ni de un admin)
+      if (esTecnicoCreando && targetUser.rol !== "user" && targetUser.rol !== "asesor") {
+        res.status(404).json({ error: "No existe un punto de venta con ese código" });
         return;
       }
       owner = targetUser;
@@ -109,6 +123,21 @@ export async function createIncident(
       owner = self;
     }
 
+    // Si lo crea un técnico, queda asignado a él y En proceso (listo para "Iniciar ruta")
+    let tecnico: { id: string; nombre: string } | undefined;
+    if (esTecnicoCreando) {
+      const [yo] = await db
+        .select({ id: users.id, nombre: users.nombre })
+        .from(users)
+        .where(and(eq(users.id, req.user!.userId), isNull(users.deleted_at)))
+        .limit(1);
+      if (!yo) {
+        res.status(401).json({ error: "Usuario no encontrado" });
+        return;
+      }
+      tecnico = yo;
+    }
+
     const [incident] = await db
       .insert(incidents)
       .values({
@@ -123,7 +152,8 @@ export async function createIncident(
                 reportante_nombre: req.body.reportante_nombre ?? null,
         reportante_cedula: req.body.reportante_cedula ?? null,
         imagenes: req.body.imagenes ?? null,
-        estado: "abierto",
+        estado: tecnico ? "en_proceso" : "abierto",
+        ...(tecnico ? { tecnico_id: tecnico.id, agente: tecnico.nombre } : {}),
         visto_por_admin: false,
       })
       .returning();

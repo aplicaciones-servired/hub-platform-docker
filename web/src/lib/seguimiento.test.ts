@@ -12,6 +12,9 @@ import {
   formatoDuracion,
   tiempoResolviendo,
   totalesDelDia,
+  recorridosPorTicket,
+  recorridoPorDefecto,
+  puntoDelRecorrido,
   COLOR,
   type TecnicoMapa,
   type VisitaMapa,
@@ -146,6 +149,39 @@ describe("seguimiento: tramos y línea de tiempo del día", () => {
     expect(formatoDuracion(t.recorrido)).toBe("2 h 00 min");
     expect(formatoDuracion(t.enCamino)).toBe("30 min");
     expect(formatoDuracion(t.resolviendo)).toBe("40 min");
+  });
+
+  it("agrupa el día por ticket: cada uno con sus pasos y el regreso a la sede con el último", () => {
+    const aResuelto = { ...a };
+    const bResuelto = { ...b, estado: "terminado" as const, llegada_at: "2026-12-21T14:50:00.000Z", fin_at: "2026-12-21T15:00:00.000Z" };
+    const r = recorridosPorTicket({
+      jornadas: [{ id: "j", inicio_at: "2026-12-21T13:10:00.000Z", fin_at: "2026-12-21T15:20:00.000Z" }],
+      visitas: [bResuelto, aResuelto],
+    });
+    expect(r.map((x) => x.visita.id)).toEqual(["a", "b"]);
+    // El primero va de su salida hasta que sale hacia el segundo
+    expect(r[0].hasta).toBe(b.inicio_at);
+    expect(r[0].eventos.map((e) => e.tipo)).toEqual(["salida", "llegada", "fin"]);
+    // El último incluye la llegada a la sede
+    expect(r[1].eventos.map((e) => e.tipo)).toEqual(["salida", "llegada", "fin", "sede"]);
+    expect(r[1].hasta).toBe("2026-12-21T15:20:00.000Z");
+    expect(r.every((x) => !x.actual)).toBe(true);
+    // Sin ninguno en curso, se muestra el último
+    expect(recorridoPorDefecto(r)?.visita.id).toBe("b");
+  });
+
+  it("por defecto muestra el ticket que va ahora, y sus puntos son solo los de su horario", () => {
+    const r = recorridosPorTicket(
+      { jornadas: [{ id: "j", inicio_at: "2026-12-21T13:10:00.000Z", fin_at: null }], visitas: [a, b] },
+      ahora
+    );
+    const actual = recorridoPorDefecto(r)!;
+    expect(actual.visita.id).toBe("b");
+    expect(actual.actual).toBe(true);
+    expect(actual.hasta).toBeNull();
+    expect(puntoDelRecorrido({ tomada_at: "2026-12-21T14:45:00.000Z" }, actual)).toBe(true);
+    expect(puntoDelRecorrido({ tomada_at: "2026-12-21T13:30:00.000Z" }, actual)).toBe(false);
+    expect(puntoDelRecorrido({ tomada_at: "2026-12-21T13:30:00.000Z" }, r[0])).toBe(true);
   });
 
   it("formato de duración", () => {

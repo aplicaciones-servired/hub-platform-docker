@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { RefreshCw, MapPin, ArrowLeft, Home } from "lucide-react";
 import { api } from "@/lib/api";
@@ -15,6 +15,9 @@ import {
   ordenarTecnicos,
   totalesDelDia,
   tramosDelDia,
+  codigoTicket,
+  recorridosPorTicket,
+  recorridoPorDefecto,
   type Coordenada,
   type RutaDelDia,
   type TecnicoMapa,
@@ -26,10 +29,19 @@ const MapaSeguimiento = dynamic(() => import("@/components/MapaSeguimiento"), {
   loading: () => <div className="h-full min-h-[520px] rounded-xl bg-gray-100 dark:bg-gray-800 animate-pulse" />,
 });
 
-/** Vista general: el mapa se actualiza solo cada 15 s */
-const ACTUALIZAR_CADA_MS = 15_000;
-/** Con un técnico elegido: cada 3 s (casi en vivo; el celular envía cada 5 s) */
-const ACTUALIZAR_ELEGIDO_CADA_MS = 3_000;
+/**
+ * Tiempo real: el servidor avisa al instante (Server-Sent Events) y el panel solo vuelve a pedir lo que cambió.
+ * Por si la conexión en vivo se cae, igual se actualiza solo: cada 15 s si está en vivo, cada 3 s si no.
+ */
+const RESPALDO_EN_VIVO_MS = 15_000;
+const RESPALDO_SIN_VIVO_MS = 3_000;
+
+/** Un aviso del servidor (lo que manda /api/seguimiento/eventos) */
+interface AvisoSeguimiento {
+  tipo: "ubicacion" | "visita" | "recorrido";
+  tecnico_id: string | null;
+  punto?: { lat: number; lng: number; rumbo?: number | null; tomada_at: string };
+}
 
 export default function SeguimientoPage() {
   const [tecnicos, setTecnicos] = useState<TecnicoMapa[]>([]);
@@ -42,6 +54,10 @@ export default function SeguimientoPage() {
   const [ruta, setRuta] = useState<RutaDelDia | null>(null);
   const [ahora, setAhora] = useState(new Date());
   const [marcandoSede, setMarcandoSede] = useState(false);
+  /** El ticket cuyo recorrido se ve en el mapa: null = el que va ahora (o el último), "todo" = todo el día */
+  const [tramoElegido, setTramoElegido] = useState<string | null>(null);
+  /** ¿Está conectado el tiempo real? */
+  const [enVivo, setEnVivo] = useState(false);
 
   const cargarTecnicos = useCallback(async () => {
     try {
@@ -69,21 +85,70 @@ export default function SeguimientoPage() {
     }
   }, [seleccionadoId, fecha]);
 
-  // Técnicos: al entrar y cada 15 s (cada 3 s si hay uno elegido, para seguirlo casi en vivo)
-  const cadaMs = seleccionadoId ? ACTUALIZAR_ELEGIDO_CADA_MS : ACTUALIZAR_CADA_MS;
+  // Respaldo: aunque el tiempo real se caiga, el mapa se sigue actualizando solo
+  const respaldoMs = enVivo ? RESPALDO_EN_VIVO_MS : RESPALDO_SIN_VIVO_MS;
   useEffect(() => {
     cargarTecnicos();
-    const reloj = setInterval(cargarTecnicos, cadaMs);
+    const reloj = setInterval(cargarTecnicos, respaldoMs);
     return () => clearInterval(reloj);
-  }, [cargarTecnicos, cadaMs]);
+  }, [cargarTecnicos, respaldoMs]);
 
-  // Recorrido: al elegir técnico o fecha; si es hoy, también cada 3 s
   useEffect(() => {
     cargarRuta();
     if (fecha !== hoyColombia()) return;
-    const reloj = setInterval(cargarRuta, ACTUALIZAR_ELEGIDO_CADA_MS);
+    const reloj = setInterval(cargarRuta, respaldoMs);
     return () => clearInterval(reloj);
-  }, [cargarRuta, fecha]);
+  }, [cargarRuta, fecha, respaldoMs]);
+
+  // Al cambiar de técnico o de día, volver a mostrar el ticket que va ahora
+  useEffect(() => setTramoElegido(null), [seleccionadoId, fecha]);
+
+  // Tiempo real: el servidor avisa cuando un técnico se mueve o cambia de paso
+  const alAviso = useRef<(a: AvisoSeguimiento) => void>(() => undefined);
+  const recargaPendiente = useRef<ReturnType<typeof setTimeout> | null>(null);
+  alAviso.current = (a: AvisoSeguimiento) => {
+    // El círculo se mueve de una vez con la ubicación que trae el aviso
+    if (a.tipo === "ubicacion" && a.punto && a.tecnico_id) {
+      const p = a.punto;
+      setTecnicos((lista) =>
+        lista.map((t) =>
+          t.id === a.tecnico_id
+            ? {
+                ...t,
+                conectado: true,
+                ultima_ubicacion: { lat: p.lat, lng: p.lng, rumbo: p.rumbo ?? null, tomada_at: p.tomada_at, precision_m: t.ultima_ubicacion?.precision_m ?? null },
+              }
+            : t
+        )
+      );
+      setActualizado(new Date());
+    }
+    // Lo demás (pasos, la línea) se vuelve a pedir, juntando los avisos seguidos en una sola recarga
+    if (recargaPendiente.current) return;
+    recargaPendiente.current = setTimeout(() => {
+      recargaPendiente.current = null;
+      if (a.tipo !== "ubicacion") cargarTecnicos();
+      if (!a.tecnico_id || a.tecnico_id === seleccionadoId) cargarRuta();
+    }, a.tipo === "ubicacion" ? 1_000 : 300);
+  };
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    // ?scope=admin: el navegador no deja mandar la cabecera X-Auth-Scope en un EventSource
+    const fuente = new EventSource("/api/seguimiento/eventos?scope=admin");
+    fuente.onopen = () => setEnVivo(true);
+    fuente.onerror = () => setEnVivo(false); // el navegador se reconecta solo
+    fuente.onmessage = (m) => {
+      try {
+        alAviso.current(JSON.parse(m.data) as AvisoSeguimiento);
+      } catch {
+        /* aviso incompleto: se ignora */
+      }
+    };
+    return () => {
+      fuente.close();
+      if (recargaPendiente.current) clearTimeout(recargaPendiente.current);
+    };
+  }, []);
 
   // Para que "hace 20 s" se mueva solo
   useEffect(() => {
@@ -106,6 +171,12 @@ export default function SeguimientoPage() {
   const enRuta = tecnicos.filter((t) => t.en_jornada).length;
   const eventos = ruta ? lineaDeTiempo(ruta) : [];
   const totales = ruta ? totalesDelDia(ruta, ahora) : null;
+  // El día agrupado por ticket, y cuál se ve en el mapa
+  const recorridos = useMemo(() => (ruta ? recorridosPorTicket(ruta, ahora) : []), [ruta, ahora]);
+  const verTodo = tramoElegido === "todo";
+  const recorridoVisto = verTodo
+    ? null
+    : (recorridos.find((r) => r.visita.id === tramoElegido) ?? recorridoPorDefecto(recorridos));
 
   return (
     <div className="flex h-[calc(100vh-120px)] min-h-[640px] flex-col gap-4">
@@ -115,6 +186,10 @@ export default function SeguimientoPage() {
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {enRuta} de {tecnicos.length} técnicos en ruta
             {actualizado ? ` · actualizado ${haceCuanto(actualizado, ahora)}` : ""}
+            <span className={`ml-2 inline-flex items-center gap-1 text-xs font-semibold ${enVivo ? "text-green-600 dark:text-green-400" : "text-gray-400"}`}>
+              <span className={`h-2 w-2 rounded-full ${enVivo ? "bg-green-500 animate-pulse" : "bg-gray-400"}`} />
+              {enVivo ? "En vivo" : "Reconectando…"}
+            </span>
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -202,28 +277,75 @@ export default function SeguimientoPage() {
                 )}
               </div>
 
-              {/* Línea de tiempo del día: de la sede a la sede */}
+              {/* El día por ticket: cada tarjeta es un recorrido; el mapa muestra el elegido */}
               {!ruta ? (
                 <p className="p-4 text-sm text-gray-500">Cargando…</p>
               ) : eventos.length === 0 ? (
                 <p className="p-4 text-sm text-gray-500">Sin recorrido ese día.</p>
               ) : (
-                <ol className="relative m-4 border-l-2 border-gray-200 dark:border-gray-700">
-                  {eventos.map((e, i) => (
-                    <li key={i} className="mb-4 ml-5">
-                      <span
-                        className="absolute -left-[13px] flex h-6 w-6 items-center justify-center rounded-full border-2 border-white dark:border-gray-900 text-[11px] font-bold text-white"
-                        style={{ backgroundColor: e.color ?? "#25207E" }}
+                <div className="space-y-3 p-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Recorridos por ticket</p>
+                    <button
+                      onClick={() => setTramoElegido(verTodo ? null : "todo")}
+                      className="text-xs font-semibold text-[#25207E] dark:text-indigo-300 hover:underline"
+                    >
+                      {verTodo ? "Ver por ticket" : "Ver todo el día"}
+                    </button>
+                  </div>
+                  {recorridos.map((r) => {
+                    const elegido = !verTodo && recorridoVisto?.visita.id === r.visita.id;
+                    return (
+                      <button
+                        key={r.visita.id}
+                        onClick={() => setTramoElegido(r.visita.id)}
+                        aria-pressed={elegido}
+                        className={`w-full rounded-xl border p-3 text-left transition ${
+                          elegido
+                            ? "bg-white dark:bg-gray-800 shadow-sm"
+                            : "border-gray-200 dark:border-gray-700 bg-gray-50/60 dark:bg-gray-900 hover:bg-white dark:hover:bg-gray-800"
+                        }`}
+                        style={elegido ? { borderColor: r.color, boxShadow: `0 0 0 1px ${r.color}` } : undefined}
                       >
-                        {e.numero ?? <Home size={12} />}
-                      </span>
-                      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">{horaColombia(e.hora)}</p>
-                      <p className={`text-sm ${e.tipo === "cancelada" ? "text-gray-400 line-through" : "text-gray-800 dark:text-gray-100"}`}>
-                        {e.texto}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
+                        <div className="flex items-start gap-2">
+                          <span
+                            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                            style={{ backgroundColor: r.color }}
+                          >
+                            {r.numero}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-gray-900 dark:text-gray-100">{codigoTicket(r.visita.incident_id)}</p>
+                            <p className="truncate text-xs text-gray-500 dark:text-gray-400">{r.visita.punto_venta}</p>
+                          </div>
+                          {r.actual ? (
+                            <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                              AHORA
+                            </span>
+                          ) : (
+                            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                              {ETIQUETA_VISITA[r.visita.estado] ?? r.visita.estado}
+                            </span>
+                          )}
+                        </div>
+                        <ol className="mt-2 space-y-1.5 border-l-2 pl-3" style={{ borderColor: `${r.color}55` }}>
+                          {r.eventos.map((e, i) => (
+                            <li key={i} className="text-xs">
+                              <span className="font-semibold text-gray-500 dark:text-gray-400">{horaColombia(e.hora)}</span>{" "}
+                              <span className={e.tipo === "cancelada" ? "text-gray-400 line-through" : "text-gray-800 dark:text-gray-100"}>
+                                {e.texto}
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                        <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
+                          En camino {r.enCamino > 0 ? formatoDuracion(r.enCamino) : "—"}
+                          {r.resolviendo != null ? ` · Resolviendo ${formatoDuracion(r.resolviendo)}` : ""}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
 
             </div>
@@ -275,6 +397,7 @@ export default function SeguimientoPage() {
             sede={sede}
             seleccionadoId={seleccionadoId}
             ruta={ruta}
+            recorrido={recorridoVisto}
             onSeleccionar={setSeleccionadoId}
             marcandoSede={marcandoSede}
             onMarcarSede={marcarSede}

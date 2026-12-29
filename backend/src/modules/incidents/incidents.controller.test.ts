@@ -120,6 +120,51 @@ describe("Incidents Controller", () => {
       expect(insertValues.punto_venta).toBe("Test User");
     });
 
+    it("técnico con código de sucursal: el ticket queda a nombre del punto, asignado a él y En proceso", async () => {
+      const insertChain = {
+        values: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([{ id: "incident-id", user_id: "punto-1", estado: "en_proceso" }]),
+        }),
+      };
+      (db.insert as ReturnType<typeof vi.fn>).mockReturnValue(insertChain);
+      const consulta = (fila: object) => ({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([fila]) }) }),
+      });
+      (db.select as ReturnType<typeof vi.fn>)
+        .mockReturnValueOnce(consulta({ id: "punto-1", nombre: "315 La Virgen", documento: "2222", rol: "user" }))
+        .mockReturnValueOnce(consulta({ id: "tec-1", nombre: "andres" }));
+      req.user = { userId: "tec-1", rol: "tecnico" } as any;
+      req.body = { documento: "2222", punto_venta: "315 La Virgen", descripcion: "Impresora no imprime" };
+
+      await createIncident(req as Request, res as Response);
+
+      expect(statusMock).toHaveBeenCalledWith(201);
+      const v = insertChain.values.mock.calls[0][0];
+      expect(v.user_id).toBe("punto-1");
+      expect(v.punto_venta).toBe("315 La Virgen");
+      expect(v.tecnico_id).toBe("tec-1");
+      expect(v.agente).toBe("andres");
+      expect(v.estado).toBe("en_proceso");
+    });
+
+    it("técnico: no puede abrir tickets a nombre de alguien que no es un punto, ni sin código de sucursal", async () => {
+      const consulta = (fila: object) => ({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([fila]) }) }),
+      });
+      (db.select as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+        consulta({ id: "admin-1", nombre: "Admin", documento: "123456789", rol: "admin" })
+      );
+      req.user = { userId: "tec-1", rol: "tecnico" } as any;
+      req.body = { documento: "123456789", punto_venta: "x", descripcion: "y" };
+      await createIncident(req as Request, res as Response);
+      expect(statusMock).toHaveBeenCalledWith(404);
+      expect(db.insert).not.toHaveBeenCalled();
+
+      req.body = { punto_venta: "x", descripcion: "y" };
+      await createIncident(req as Request, res as Response);
+      expect(statusMock).toHaveBeenCalledWith(400);
+    });
+
     it("admin con documento en el body: atribuye el ticket al usuario dueño del documento", async () => {
       const insertChain = {
         values: vi.fn().mockReturnValue({

@@ -6,6 +6,7 @@ import { logger } from "../../lib/logger";
 import { PRECISION_MAXIMA_M, type PuntoUbicacion } from "./seguimiento.schema";
 import { estaEnLaSede, obtenerSede } from "./sede";
 import { distanciaMetros } from "./geo";
+import { avisarSeguimiento } from "./eventos";
 
 // Seguimiento de técnicos (TecniRuta), parte del técnico:
 // - Recorrido (tabla "jornadas"): empieza solo con el primer "Iniciar ruta" y termina con "Llegué a la sede"
@@ -182,6 +183,7 @@ export async function terminarJornada(req: Request, res: Response): Promise<void
       .set({ fin_at: new Date() })
       .where(eq(jornadas.id, actual.id))
       .returning();
+    avisarSeguimiento({ tipo: "recorrido", tecnico_id: tecnicoId });
     res.json({ jornada: cerrada });
   } catch (error) {
     logger.error("Terminar jornada error", { error: (error as Error).message });
@@ -232,6 +234,15 @@ export async function recibirUbicaciones(req: Request, res: Response): Promise<v
           .where(and(eq(jornadas.id, jornada.id), isNull(jornadas.fin_at)));
         cerrado = true;
       }
+    }
+    // Tiempo real: avisar al mapa con la última ubicación (y si el recorrido se cerró solo)
+    if (puntos.length > 0) {
+      const u = [...puntos].sort((a, b) => Date.parse(a.tomada_at) - Date.parse(b.tomada_at))[puntos.length - 1];
+      avisarSeguimiento({
+        tipo: cerrado ? "recorrido" : "ubicacion",
+        tecnico_id: tecnicoId,
+        punto: { lat: u.lat, lng: u.lng, rumbo: u.rumbo ?? null, tomada_at: u.tomada_at },
+      });
     }
     res.json({ guardados: puntos.length, descartados: recibidos.length - puntos.length, recorrido_cerrado: cerrado });
   } catch (error) {

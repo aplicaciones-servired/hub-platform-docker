@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import { desplazamientos } from "../../db/schema";
 import { logger } from "../../lib/logger";
+import { avisarSeguimiento } from "./eventos";
 
 /**
  * Cuando un ticket se resuelve (desde el panel o desde la app), su visita abierta se cierra sola:
@@ -20,6 +21,7 @@ export async function cerrarVisitasDelTicket(incidentId: string): Promise<void> 
       .update(desplazamientos)
       .set({ estado: "cancelado", fin_at: ahora })
       .where(and(eq(desplazamientos.incident_id, incidentId), inArray(desplazamientos.estado, ["enviado", "en_ruta"])));
+    avisarSeguimiento({ tipo: "visita", tecnico_id: null }); // el mapa muestra "Resolvió" al instante
   } catch (error) {
     logger.warn("Cerrar visitas del ticket falló", { incidentId, error: (error as Error).message });
   }

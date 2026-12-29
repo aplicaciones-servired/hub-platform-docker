@@ -18,6 +18,7 @@ export default function AppLayout() {
       <Stack.Screen name="index" options={{ title: "Mis tickets" }} />
       <Stack.Screen name="ticket/[id]" options={{ title: "Ticket" }} />
       <Stack.Screen name="perfil" options={{ title: "Mi perfil" }} />
+      <Stack.Screen name="nuevo" options={{ title: "Nuevo ticket" }} />
     </Stack>
     </ProveedorJornada>
   );

@@ -6,11 +6,14 @@ import { GpsServicio, agregarAlPaquete, esPrecisa, vale } from "../servicios/Gps
 
 /**
  * El GPS se sigue de forma continua (un aviso cada ~5 m; en las esquinas se guarda aunque sea seguido).
- * Cada 5 s se envía lo que haya, para que el coordinador lo vea casi en vivo (5 a 10 s de atraso).
+ * Cada punto se envía apenas se toma (tiempo real: el panel lo ve en 1 a 3 s). Cada 5 s se reintenta
+ * lo que haya quedado pendiente (por ejemplo, sin señal).
  * Si el celular está quieto, el GPS no avisa nada: el "latido" pide una ubicación cada 20 s
  * para que en el mapa no aparezca "sin señal" mientras está trabajando en un punto.
  */
 const ENVIAR_CADA_MS = 5_000;
+/** Tiempo real: cada punto se envía apenas se toma, pero sin pasar de un envío cada 1,5 s */
+const ENVIO_MINIMO_MS = 1_500;
 const LATIDO_CADA_MS = 20_000;
 /** El primer punto (al iniciar la ruta) se acepta con más error, para que aparezca de una vez en el mapa */
 const PRECISION_PRIMER_PUNTO_M = 100;
@@ -158,6 +161,23 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     let activo = true;
     let dejarDeSeguir: (() => void) | null = null;
     let dejarBrujula: (() => void) | null = null;
+    let ultimoEnvioRapido = 0;
+    let envioProgramado: ReturnType<typeof setTimeout> | null = null;
+    const enviarPronto = () => {
+      const espera = ENVIO_MINIMO_MS - (Date.now() - ultimoEnvioRapido);
+      if (espera <= 0) {
+        ultimoEnvioRapido = Date.now();
+        enviar();
+      } else if (!envioProgramado) {
+        // Recién se envió: este punto sale en cuanto se cumpla el 1,5 s (no espera el reloj de 5 s)
+        envioProgramado = setTimeout(() => {
+          envioProgramado = null;
+          if (!activo) return;
+          ultimoEnvioRapido = Date.now();
+          enviar();
+        }, espera);
+      }
+    };
     activateKeepAwakeAsync(ETIQUETA_PANTALLA).catch(() => undefined);
 
     const guardar = (punto: PuntoGps, maximo?: number) => {
@@ -169,6 +189,7 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       ultimoPunto.current = conRumbo;
       paquete.current = agregarAlPaquete(paquete.current, [conRumbo]);
       setPendientes(paquete.current.length);
+      enviarPronto();
     };
 
     gps
@@ -208,6 +229,7 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     const relojEnviar = setInterval(enviar, ENVIAR_CADA_MS);
     return () => {
       activo = false;
+      if (envioProgramado) clearTimeout(envioProgramado);
       dejarDeSeguir?.();
       dejarBrujula?.();
       clearInterval(latido);

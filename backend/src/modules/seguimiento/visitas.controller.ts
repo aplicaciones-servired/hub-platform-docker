@@ -6,6 +6,7 @@ import { logger } from "../../lib/logger";
 import { abrirRecorrido, esTecnico, VISITA_EN_CURSO } from "./seguimiento.controller";
 import { estaEnLaSede, obtenerSede } from "./sede";
 import { avisarAlPunto, codigoCorto } from "../incidents/avisos";
+import { avisarSeguimiento } from "./eventos";
 
 // Seguimiento de técnicos (TecniRuta): las VISITAS (tabla desplazamientos).
 // 1. El coordinador toca "Enviar a desplazamiento" en un ticket que ya tiene técnico → "enviado"
@@ -97,6 +98,7 @@ export async function enviarADesplazamiento(req: Request, res: Response): Promis
       .insert(desplazamientos)
       .values({ incident_id, tecnico_id: ticket.tecnico_id!, enviado_por_id: req.user!.userId })
       .returning();
+    avisarSeguimiento({ tipo: "visita", tecnico_id: visita.tecnico_id });
     res.status(201).json({ visita });
   } catch (error) {
     logger.error("Enviar a desplazamiento error", { error: (error as Error).message });
@@ -307,6 +309,8 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
       }
     }
 
+    // Tiempo real: el mapa del coordinador muestra el paso al instante (salió, llegó, terminó o se canceló)
+    avisarSeguimiento({ tipo: "visita", tecnico_id: actualizada.tecnico_id });
     res.json({ visita: actualizada });
   } catch (error) {
     logger.error("Cambiar visita error", { accion, error: (error as Error).message });

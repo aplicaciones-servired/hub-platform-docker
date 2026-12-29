@@ -44,14 +44,26 @@ export default function PantallaTickets() {
         options={{
           title: "Tickets",
           headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Mi perfil"
-              onPress={() => router.push("/perfil")}
-              style={[estilos.avatar, { backgroundColor: t.marca }]}
-            >
-              <Text style={{ color: t.textoSobreMarca, fontWeight: "700" }}>{usuario.iniciales}</Text>
-            </Pressable>
+            <View style={estilos.acciones}>
+              {/* Nuevo ticket a nombre de un punto (queda asignado al técnico) */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Nuevo ticket"
+                onPress={() => router.push("/nuevo")}
+                style={[estilos.nuevo, { borderColor: t.marca }]}
+              >
+                <Ionicons name="add" size={18} color={t.marca} />
+                <Text style={{ color: t.marca, fontWeight: "700" }}>Nuevo</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Mi perfil"
+                onPress={() => router.push("/perfil")}
+                style={[estilos.avatar, { backgroundColor: t.marca }]}
+              >
+                <Text style={{ color: t.textoSobreMarca, fontWeight: "700" }}>{usuario.iniciales}</Text>
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -154,6 +166,8 @@ export default function PantallaTickets() {
 
 const estilos = StyleSheet.create({
   avatar: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  acciones: { flexDirection: "row", alignItems: "center", gap: 10 },
+  nuevo: { flexDirection: "row", alignItems: "center", gap: 2, borderWidth: 1.5, borderRadius: 18, paddingHorizontal: 10, height: 34 },
   cabecera: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, gap: 10 },
   pestanas: { flexDirection: "row", borderRadius: 12, padding: 4 },
   pestana: { flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: "transparent" },

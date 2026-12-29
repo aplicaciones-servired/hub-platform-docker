@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
 import { authMiddleware } from "../../middlewares/auth";
 import { equipoOnly, soloAdmin } from "../../middlewares/admin";
 import { validate } from "../../middlewares/validate";
@@ -25,10 +25,24 @@ import {
 } from "./visitas.controller";
 import { tecnicosEnMapa, rutaDelDia } from "./mapa.controller";
 import { verSede, guardarSede } from "./sede";
+import { eventosSeguimiento } from "./eventos";
 
 // Seguimiento de técnicos (TecniRuta). Todas las rutas piden sesión.
 // Las del técnico revisan el rol dentro de cada función.
 const router = Router();
+
+/**
+ * El panel elige su sesión con la cabecera "X-Auth-Scope: admin" (así usa la cookie admin_token).
+ * El EventSource del navegador no deja enviar cabeceras, así que esta ruta acepta ?scope=admin.
+ * Solo dice CUÁL cookie leer: la sesión igual tiene que ser válida y de administrador.
+ */
+function scopeDesdeLaDireccion(req: Request, _res: Response, next: NextFunction): void {
+  if (req.query.scope === "admin" && !req.headers["x-auth-scope"]) req.headers["x-auth-scope"] = "admin";
+  next();
+}
+
+// Tiempo real: el panel queda conectado y recibe un aviso cada vez que un técnico se mueve o cambia de paso
+router.get("/eventos", scopeDesdeLaDireccion, authMiddleware, soloAdmin, eventosSeguimiento);
 
 router.use(authMiddleware);
 
