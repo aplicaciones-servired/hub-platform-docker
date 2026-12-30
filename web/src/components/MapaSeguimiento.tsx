@@ -14,6 +14,10 @@ import {
   salidaDe,
   tramosDelDia,
   puntoDelRecorrido,
+  ORIGEN_PUNTO,
+  nombrePunto,
+  detallePunto,
+  type PuntoVenta,
   type RecorridoTicket,
   type Coordenada,
   type RutaDelDia,
@@ -31,6 +35,31 @@ interface Props {
   /** Modo "Marcar la sede": el siguiente clic en el mapa elige dónde queda */
   marcandoSede: boolean;
   onMarcarSede: (punto: Coordenada) => void;
+  /** Capa "Puntos de venta": los que ya tienen ubicación (null = capa apagada) */
+  puntosVenta?: PuntoVenta[] | null;
+  /** Modo "Mover puntos": los marcadores se pueden arrastrar */
+  moviendoPuntos?: boolean;
+  /** Al soltar un punto arrastrado. Devuelve false si no se movió (el marcador vuelve a su sitio). */
+  onMoverPunto?: (punto: PuntoVenta, a: Coordenada) => Promise<boolean>;
+  /** Quitar un punto del mapa (botón en la tarjeta que sale al hacer clic en la tiendita) */
+  onQuitarPunto?: (punto: PuntoVenta) => void;
+  /** Ubicar a mano un punto sin ubicación: el siguiente clic en el mapa dice dónde queda */
+  ubicandoPunto?: boolean;
+  onUbicarPunto?: (a: Coordenada) => void;
+  /** Ir a un punto (desde el buscador). `vez` cambia en cada búsqueda para volver aunque sea el mismo. */
+  enfocado?: { user_id: string; lat: number; lng: number; vez: number } | null;
+}
+
+/** Marcador del punto de venta: una tiendita del color según qué tan segura es su ubicación */
+function iconoPunto(color: string, moviendo: boolean): L.DivIcon {
+  return L.divIcon({
+    className: "",
+    html: `<div style="width:24px;height:24px;border-radius:7px;background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;${moviendo ? "cursor:grab;outline:2px dashed " + color + ";outline-offset:2px;" : ""}">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M10 20v-5h4v5"/></svg>
+    </div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  });
 }
 
 /** Colombia completa, si todavía no hay nadie en el mapa */
@@ -175,12 +204,42 @@ function useModoOscuro(): boolean {
  * - Estilo tipo Google / Apple (CARTO), claro u oscuro según el panel; sin llave, OpenStreetMap con filtro suave.
  * - Cono de dirección hacia donde va o mira el técnico, y la línea que crece detrás de su círculo.
  */
-export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, recorrido = null, onSeleccionar, marcandoSede, onMarcarSede }: Props) {
+export default function MapaSeguimiento({
+  tecnicos,
+  sede,
+  seleccionadoId,
+  ruta,
+  recorrido = null,
+  onSeleccionar,
+  marcandoSede,
+  onMarcarSede,
+  puntosVenta = null,
+  moviendoPuntos = false,
+  onMoverPunto,
+  onQuitarPunto,
+  ubicandoPunto = false,
+  onUbicarPunto,
+  enfocado = null,
+}: Props) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<L.Map | null>(null);
   const capaTecnicos = useRef<L.LayerGroup | null>(null);
   const capaRuta = useRef<L.LayerGroup | null>(null);
   const capaSede = useRef<L.LayerGroup | null>(null);
+  const capaPuntos = useRef<L.LayerGroup | null>(null);
+  const marcadoresPunto = useRef(new Map<string, L.Marker>());
+  const alMoverPunto = useRef(onMoverPunto);
+  alMoverPunto.current = onMoverPunto;
+  const alQuitarPunto = useRef(onQuitarPunto);
+  alQuitarPunto.current = onQuitarPunto;
+  const alUbicar = useRef(onUbicarPunto);
+  alUbicar.current = onUbicarPunto;
+  const ubicando = useRef(ubicandoPunto);
+  ubicando.current = ubicandoPunto;
+  const sedeActual = useRef(sede);
+  sedeActual.current = sede;
+  /** La primera vez que llegan los puntos, alejar el mapa para que se vean todos (una sola vez) */
+  const vistaConPuntos = useRef(false);
   const encuadrado = useRef<string | null>(null);
   /** Un círculo por técnico (se reutiliza para poder deslizarlo) */
   const marcadores = useRef(new Map<string, L.CircleMarker>());
@@ -235,25 +294,31 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
     L.control.zoom({ position: "bottomright" }).addTo(m);
     // El técnico (círculo y cono) va por encima de la casita de la sede y de los números,
     // para que no quede tapado cuando está en la sede o en el punto
+    // Puntos de venta: debajo de los números de los tramos; en "Mover puntos" suben por encima de todo
+    m.createPane("puntos").style.zIndex = "590";
     m.createPane("conos").style.zIndex = "640";
     m.createPane("tecnicos").style.zIndex = "650";
+    capaPuntos.current = L.layerGroup().addTo(m);
     capaRuta.current = L.layerGroup().addTo(m);
     capaPunta.current = L.layerGroup().addTo(m);
     capaSede.current = L.layerGroup().addTo(m);
     capaTecnicos.current = L.layerGroup().addTo(m);
     m.on("click", (e: L.LeafletMouseEvent) => {
       if (marcando.current) alMarcar.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+      else if (ubicando.current) alUbicar.current?.({ lat: e.latlng.lat, lng: e.latlng.lng });
     });
     mapa.current = m;
     const enCurso = animaciones.current;
     const circulos = marcadores.current;
     const abanicos = conos.current;
+    const tiendas = marcadoresPunto.current;
     return () => {
       // Al quitar el mapa se van también sus círculos: olvidarlos para crearlos de nuevo en el mapa nuevo
       for (const parar of enCurso.values()) parar();
       enCurso.clear();
       circulos.clear();
       abanicos.clear();
+      tiendas.clear();
       punta.current = null;
       capaBase.current = null;
       m.remove();
@@ -288,8 +353,79 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
 
   // Cursor de "marcar" mientras se elige la sede
   useEffect(() => {
-    if (contenedor.current) contenedor.current.style.cursor = marcandoSede ? "crosshair" : "";
-  }, [marcandoSede]);
+    if (contenedor.current) contenedor.current.style.cursor = marcandoSede || ubicandoPunto ? "crosshair" : "";
+  }, [marcandoSede, ubicandoPunto]);
+
+  // Puntos de venta: una tiendita por punto con ubicación. En "Mover puntos" se pueden arrastrar.
+  useEffect(() => {
+    const capa = capaPuntos.current;
+    if (!capa) return;
+    const panel = mapa.current?.getPane("puntos");
+    if (panel) panel.style.zIndex = moviendoPuntos ? "700" : "590"; // para arrastrarlos aunque el técnico esté encima
+    capa.clearLayers();
+    marcadoresPunto.current.clear();
+    for (const p of puntosVenta ?? []) {
+      if (p.lat == null || p.lng == null || !p.origen) continue;
+      const original = L.latLng(p.lat, p.lng);
+      const marcador = L.marker(original, {
+        icon: iconoPunto(ORIGEN_PUNTO[p.origen].color, moviendoPuntos),
+        draggable: moviendoPuntos,
+        pane: "puntos",
+        autoPan: true,
+      })
+        .bindTooltip(
+          `<b>${seguro(nombrePunto(p))}</b><br/><span style="opacity:.75">${seguro(detallePunto(p))}</span>`,
+          { direction: "top", offset: [0, -12] }
+        )
+        .addTo(capa);
+      // Clic: tarjeta con el detalle y el botón para quitarlo del mapa
+      marcador.bindPopup(
+        `<div style="min-width:190px">
+          <b>${seguro(nombrePunto(p))}</b><br/>
+          <span style="opacity:.75">${seguro(detallePunto(p))}</span>
+          <button type="button" data-quitar-punto style="display:block;width:100%;margin-top:8px;padding:6px 8px;border:1px solid #DC2626;border-radius:6px;background:#FEF2F2;color:#B91C1C;font-weight:600;font-size:12px;cursor:pointer">Quitar del mapa</button>
+        </div>`,
+        { offset: [0, -8] }
+      );
+      marcador.on("popupopen", (e) => {
+        marcador.closeTooltip();
+        const boton = e.popup.getElement()?.querySelector<HTMLButtonElement>("[data-quitar-punto]");
+        if (boton) {
+          boton.onclick = () => {
+            marcador.closePopup();
+            alQuitarPunto.current?.(p);
+          };
+        }
+      });
+      marcador.on("dragend", async () => {
+        const a = marcador.getLatLng();
+        const movido = (await alMoverPunto.current?.(p, { lat: a.lat, lng: a.lng })) ?? false;
+        if (!movido) marcador.setLatLng(original);
+      });
+      marcadoresPunto.current.set(p.user_id, marcador);
+    }
+    // Primera carga: que se vean todos los puntos, los técnicos y la sede (si no está viendo un técnico)
+    const m = mapa.current;
+    if (m && !vistaConPuntos.current && marcadoresPunto.current.size > 0 && !seleccionado.current) {
+      const todos: L.LatLng[] = [...marcadoresPunto.current.values()].map((mk) => mk.getLatLng());
+      for (const mk of marcadores.current.values()) todos.push(mk.getLatLng());
+      if (sedeActual.current) todos.push(L.latLng(sedeActual.current.lat, sedeActual.current.lng));
+      m.fitBounds(L.latLngBounds(todos), { padding: [60, 60], maxZoom: 15 });
+      vistaConPuntos.current = true;
+    }
+  }, [puntosVenta, moviendoPuntos]);
+
+  // Ir al punto elegido en el buscador y mostrar su nombre
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m || !enfocado) return;
+    m.flyTo([enfocado.lat, enfocado.lng], Math.max(m.getZoom(), 17), { duration: 0.8 });
+    const abrir = () => marcadoresPunto.current.get(enfocado.user_id)?.openTooltip();
+    m.once("moveend", abrir);
+    return () => {
+      m.off("moveend", abrir);
+    };
+  }, [enfocado]);
 
   // Sede
   useEffect(() => {
@@ -331,7 +467,12 @@ export default function MapaSeguimiento({ tecnicos, sede, seleccionadoId, ruta, 
       if (rumbo != null) {
         rumbos.current.set(t.id, rumbo);
         const cono = conos.current.get(t.id);
-        if (cono && capa.hasLayer(cono)) cono.setStyle({ fillColor: colorCono });
+        if (cono && capa.hasLayer(cono)) {
+          cono.setStyle({ fillColor: colorCono });
+          // Giró el celular sin moverse: girar el cono desde donde está el círculo
+          const aqui = marcadores.current.get(t.id)?.getLatLng();
+          if (aqui) cono.setLatLngs(puntosCono(aqui, rumbo));
+        }
         else {
           const desde = marcadores.current.get(t.id)?.getLatLng() ?? destino;
           conos.current.set(

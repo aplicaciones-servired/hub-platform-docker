@@ -11,8 +11,10 @@ import {
   rutaQuerySchema,
   iniciarVisitaSchema,
   sedeSchema,
+  rumboSchema,
+  moverPuntoSchema,
 } from "./seguimiento.schema";
-import { miJornada, iniciarJornada, terminarJornada, recibirUbicaciones } from "./seguimiento.controller";
+import { miJornada, iniciarJornada, terminarJornada, recibirUbicaciones, recibirRumbo } from "./seguimiento.controller";
 import {
   enviarADesplazamiento,
   visitaDelTicket,
@@ -26,6 +28,7 @@ import {
 import { tecnicosEnMapa, rutaDelDia } from "./mapa.controller";
 import { verSede, guardarSede } from "./sede";
 import { eventosSeguimiento } from "./eventos";
+import { puntosEnMapa, buscarPuntos, moverPunto, quitarPunto } from "./puntos";
 
 // Seguimiento de técnicos (TecniRuta). Todas las rutas piden sesión.
 // Las del técnico revisan el rol dentro de cada función.
@@ -51,6 +54,8 @@ router.get("/mi-jornada", miJornada);
 router.post("/jornada/iniciar", iniciarJornada);
 router.post("/jornada/terminar", terminarJornada);
 router.post("/ubicaciones", validate(ubicacionesSchema), recibirUbicaciones);
+// Giró el celular: solo el rumbo, para que el cono del mapa gire al instante
+router.post("/rumbo", validate(rumboSchema), recibirRumbo);
 
 // Técnico: sus visitas y los pasos de cada una
 router.get("/mis-visitas", misVisitas);
@@ -71,6 +76,12 @@ router.post("/visitas/:id/cancelar", soloAdmin, validate({ params: idParamSchema
 // Coordinador (solo administrador): mapa con los técnicos y el recorrido de un día
 router.get("/tecnicos", soloAdmin, tecnicosEnMapa);
 router.get("/tecnicos/:id/ruta", soloAdmin, validate({ params: idParamSchema, query: rutaQuerySchema }), rutaDelDia);
+
+// Coordinador (solo administrador): los puntos de venta en el mapa, buscarlos, ubicarlos o moverlos a mano y quitarlos
+router.get("/puntos", soloAdmin, puntosEnMapa);
+router.get("/puntos/buscar", soloAdmin, buscarPuntos);
+router.put("/puntos/:id", soloAdmin, validate({ params: idParamSchema, body: moverPuntoSchema }), moverPunto);
+router.delete("/puntos/:id", soloAdmin, validate({ params: idParamSchema }), quitarPunto);
 
 // La sede: todos la pueden ver; solo el administrador la marca
 router.get("/sede", equipoOnly, verSede);

@@ -48,6 +48,17 @@ export const iniciarVisitaSchema = z.object({
   direccion: z.string().trim().max(300).optional(),
 });
 
+/** El técnico giró el celular: hacia dónde mira ahora (0 a 359 grados) */
+export const rumboSchema = z.object({
+  rumbo: z.number().int().min(0).max(359),
+});
+
+/** El coordinador ubica o mueve un punto de venta a mano */
+export const moverPuntoSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
 /** El administrador marca la sede en el mapa */
 export const sedeSchema = z.object({
   lat: z.number().min(-90).max(90),

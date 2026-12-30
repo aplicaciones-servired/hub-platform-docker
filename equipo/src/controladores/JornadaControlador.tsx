@@ -2,19 +2,25 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { SeguimientoServicio, MAX_POR_ENVIO, type Jornada, type PuntoGps } from "../servicios/SeguimientoServicio";
 import { ErrorApi } from "../servicios/ApiCliente";
-import { GpsServicio, agregarAlPaquete, esPrecisa, vale } from "../servicios/GpsServicio";
+import { GpsServicio, agregarAlPaquete, debeEnviarRumbo, esPrecisa, vale } from "../servicios/GpsServicio";
 
 /**
  * El GPS se sigue de forma continua (un aviso cada ~5 m; en las esquinas se guarda aunque sea seguido).
  * Cada punto se envía apenas se toma (tiempo real: el panel lo ve en 1 a 3 s). Cada 5 s se reintenta
  * lo que haya quedado pendiente (por ejemplo, sin señal).
- * Si el celular está quieto, el GPS no avisa nada: el "latido" pide una ubicación cada 20 s
- * para que en el mapa no aparezca "sin señal" mientras está trabajando en un punto.
+ * Si el celular está quieto, el GPS no avisa nada: el "latido" pide una ubicación cada 5 s
+ * para que en el mapa no aparezca "sin señal" mientras está trabajando en un punto
+ * (y para que el backend confirme dónde queda el punto cuando lleva 3 min ahí).
+ * Al girar el celular quieto, se envía solo el rumbo (máximo 1 vez por segundo) para que el cono gire en vivo.
  */
 const ENVIAR_CADA_MS = 5_000;
 /** Tiempo real: cada punto se envía apenas se toma, pero sin pasar de un envío cada 1,5 s */
 const ENVIO_MINIMO_MS = 1_500;
-const LATIDO_CADA_MS = 20_000;
+const LATIDO_CADA_MS = 5_000;
+/** El rumbo de la brújula sale máximo una vez por segundo */
+const RUMBO_CADA_MS = 1_000;
+/** Si el GPS dio un punto en movimiento hace menos de esto, manda el rumbo del GPS (no la brújula) */
+const EN_MOVIMIENTO_MS = 10_000;
 /** El primer punto (al iniciar la ruta) se acepta con más error, para que aparezca de una vez en el mapa */
 const PRECISION_PRIMER_PUNTO_M = 100;
 const ETIQUETA_PANTALLA = "jornada";
@@ -163,6 +169,30 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     let dejarBrujula: (() => void) | null = null;
     let ultimoEnvioRapido = 0;
     let envioProgramado: ReturnType<typeof setTimeout> | null = null;
+    // Brújula en vivo: el último rumbo enviado, cuándo, y el envío pendiente cuando gira muy seguido
+    let rumboEnviado: number | null = null;
+    let rumboEnviadoAt = 0;
+    let rumboProgramado: ReturnType<typeof setTimeout> | null = null;
+    // Cuándo dio el GPS el último punto con rumbo propio (va andando): ahí manda el GPS, no la brújula
+    let enMovimientoAt = 0;
+    let tomando = false;
+    const enviarRumbo = () => {
+      rumboProgramado = null;
+      const r = brujula.current;
+      if (!activo || r == null || !debeEnviarRumbo(rumboEnviado, r)) return;
+      if (Date.now() - enMovimientoAt < EN_MOVIMIENTO_MS) return; // andando, el cono sigue la dirección del GPS
+      rumboEnviado = r;
+      rumboEnviadoAt = Date.now();
+      servicio.enviarRumbo(r).catch(() => undefined); // sin señal no importa: el siguiente giro lo corrige
+    };
+    const alGirar = (grados: number) => {
+      brujula.current = grados;
+      if (!debeEnviarRumbo(rumboEnviado, grados) || rumboProgramado) return;
+      const espera = RUMBO_CADA_MS - (Date.now() - rumboEnviadoAt);
+      // Sale ya, o en cuanto se cumpla el segundo (con el último valor: el final del giro siempre llega)
+      if (espera <= 0) enviarRumbo();
+      else rumboProgramado = setTimeout(enviarRumbo, espera);
+    };
     const enviarPronto = () => {
       const espera = ENVIO_MINIMO_MS - (Date.now() - ultimoEnvioRapido);
       if (espera <= 0) {
@@ -183,6 +213,7 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     const guardar = (punto: PuntoGps, maximo?: number) => {
       if (!activo || !esPrecisa(punto, maximo)) return; // muy impreciso: haría saltar la línea
       if (!vale(ultimoPunto.current, penultimoPunto.current, punto)) return; // salto del GPS, repetido o muy seguido
+      if (punto.rumbo != null) enMovimientoAt = Date.now();
       // Quieto, el GPS no sabe hacia dónde mira: se usa la brújula
       const conRumbo = punto.rumbo == null && brujula.current != null ? { ...punto, rumbo: brujula.current } : punto;
       penultimoPunto.current = ultimoPunto.current;
@@ -193,7 +224,7 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
     };
 
     gps
-      .seguirBrujula((g) => (brujula.current = g))
+      .seguirBrujula(alGirar)
       .then((parar) => {
         if (activo) dejarBrujula = parar;
         else parar();
@@ -218,18 +249,25 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       })
       .catch(() => undefined);
 
-    // 3) Latido: si el GPS lleva 20 s sin avisar (quieto en un punto), pedir una ubicación
+    // 3) Latido: si el GPS lleva 5 s sin avisar (quieto en un punto), pedir una ubicación.
+    //    Una lectura puede tardar hasta 8 s: no se pide otra mientras la anterior no termine.
     const latido = setInterval(async () => {
       const u = ultimoPunto.current;
-      if (u && Date.now() - Date.parse(u.tomada_at) < LATIDO_CADA_MS) return;
-      const p = await gps.tomar();
-      if (p) guardar(p);
+      if (tomando || (u && Date.now() - Date.parse(u.tomada_at) < LATIDO_CADA_MS)) return;
+      tomando = true;
+      try {
+        const p = await gps.tomar();
+        if (p) guardar(p);
+      } finally {
+        tomando = false;
+      }
     }, LATIDO_CADA_MS);
 
     const relojEnviar = setInterval(enviar, ENVIAR_CADA_MS);
     return () => {
       activo = false;
       if (envioProgramado) clearTimeout(envioProgramado);
+      if (rumboProgramado) clearTimeout(rumboProgramado);
       dejarDeSeguir?.();
       dejarBrujula?.();
       clearInterval(latido);
@@ -239,7 +277,7 @@ export function ProveedorJornada({ children }: { children: ReactNode }) {
       penultimoPunto.current = null;
       brujula.current = null;
     };
-  }, [jornadaId, gps, enviar]);
+  }, [jornadaId, gps, enviar, servicio]);
 
   const pedirPermiso = useCallback(async (): Promise<boolean> => {
     const ok = await gps.pedirPermiso();

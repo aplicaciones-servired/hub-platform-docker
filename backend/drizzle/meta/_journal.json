@@ -253,6 +253,13 @@
       "when": 1798559967983,
       "tag": "0035_rumbo_ubicaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798573371649,
+      "tag": "0036_punto_origen",
+      "breakpoints": true
     }
   ]
 }

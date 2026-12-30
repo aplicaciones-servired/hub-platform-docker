@@ -283,3 +283,40 @@ export function ordenarTecnicos(lista: TecnicoMapa[]): TecnicoMapa[] {
   const peso = (t: TecnicoMapa) => (t.conectado ? 0 : t.en_jornada ? 1 : 2);
   return [...lista].sort((a, b) => peso(a) - peso(b) || a.nombre.localeCompare(b.nombre, "es"));
 }
+
+// ─────────────── Puntos de venta en el mapa ───────────────
+
+/** De dónde salió la ubicación del punto: Llegué (provisional), 3 min en el sitio (confirmado) o a mano */
+export type OrigenPunto = "llegue" | "permanencia" | "manual";
+
+/** Un punto de venta: el número de sucursal y el nombre salen de su cuenta. Sin lat/lng = todavía no se sabe dónde queda. */
+export interface PuntoVenta {
+  user_id: string;
+  sucursal: string;
+  nombre: string;
+  lat: number | null;
+  lng: number | null;
+  origen: OrigenPunto | null;
+  actualizada_at?: string | null;
+  actualizada_por?: string | null;
+}
+
+export const ORIGEN_PUNTO: Record<OrigenPunto, { etiqueta: string; color: string }> = {
+  llegue: { etiqueta: "Provisional", color: "#9CA3AF" },
+  permanencia: { etiqueta: "Confirmado", color: "#16A34A" },
+  manual: { etiqueta: "Ajustado a mano", color: "#2563EB" },
+};
+
+/** "315 · La Virgen" */
+export function nombrePunto(p: Pick<PuntoVenta, "sucursal" | "nombre">): string {
+  return `${p.sucursal} · ${p.nombre}`;
+}
+
+/** "Confirmado el 29/12 por Andrés" (o solo el estado si no hay fecha) */
+export function detallePunto(p: Pick<PuntoVenta, "origen" | "actualizada_at" | "actualizada_por">): string {
+  if (!p.origen) return "Sin ubicación";
+  const estado = ORIGEN_PUNTO[p.origen].etiqueta;
+  if (!p.actualizada_at) return estado;
+  const dia = new Date(p.actualizada_at).toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit" });
+  return `${estado} el ${dia}${p.actualizada_por ? ` por ${p.actualizada_por}` : ""}`;
+}

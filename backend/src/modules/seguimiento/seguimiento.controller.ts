@@ -7,6 +7,7 @@ import { PRECISION_MAXIMA_M, type PuntoUbicacion } from "./seguimiento.schema";
 import { estaEnLaSede, obtenerSede } from "./sede";
 import { distanciaMetros } from "./geo";
 import { avisarSeguimiento } from "./eventos";
+import { confirmarPuntoPorPermanencia } from "./puntos";
 
 // Seguimiento de técnicos (TecniRuta), parte del técnico:
 // - Recorrido (tabla "jornadas"): empieza solo con el primer "Iniciar ruta" y termina con "Llegué a la sede"
@@ -115,7 +116,7 @@ async function rutasCerradas(jornadaId: string): Promise<number> {
 /** La visita en la que el técnico está ahora (en camino o en el punto), o null */
 async function visitaEnCurso(tecnicoId: string) {
   const [visita] = await db
-    .select({ id: desplazamientos.id, incident_id: desplazamientos.incident_id })
+    .select({ id: desplazamientos.id, incident_id: desplazamientos.incident_id, estado: desplazamientos.estado })
     .from(desplazamientos)
     .where(and(eq(desplazamientos.tecnico_id, tecnicoId), inArray(desplazamientos.estado, VISITA_EN_CURSO)))
     .orderBy(desc(desplazamientos.inicio_at))
@@ -221,6 +222,8 @@ export async function recibirUbicaciones(req: Request, res: Response): Promise<v
           tomada_at: new Date(p.tomada_at),
         }))
       );
+      // En el punto: si ya lleva 3 min en el mismo sitio, queda confirmado dónde queda el punto
+      if (visita?.estado === "en_sitio") await confirmarPuntoPorPermanencia(visita.id, tecnicoId);
     }
     // Si ya resolvió y entró a la sede (150 m), el recorrido se cierra solo aunque olvide tocar "Llegué a la sede"
     let cerrado = false;
@@ -248,5 +251,43 @@ export async function recibirUbicaciones(req: Request, res: Response): Promise<v
   } catch (error) {
     logger.error("Recibir ubicaciones error", { error: (error as Error).message });
     res.status(500).json({ error: "No se pudo guardar la ubicación" });
+  }
+}
+
+/** Si el último punto del técnico tiene más de esto, el rumbo ya no se le pega (está desactualizado) */
+const RUMBO_PUNTO_MAXIMO_MS = 10 * 60 * 1000;
+
+/**
+ * POST /api/seguimiento/rumbo  { rumbo }: el técnico giró el celular (la app lo manda máximo 1 vez por segundo).
+ * No crea un punto nuevo (la línea del recorrido no se ensucia): actualiza el rumbo del último punto,
+ * para que al recargar el panel el cono siga mirando bien, y avisa al panel para girar el cono al instante.
+ */
+export async function recibirRumbo(req: Request, res: Response): Promise<void> {
+  if (!esTecnico(req.user?.rol)) {
+    res.status(403).json({ error: SOLO_TECNICOS });
+    return;
+  }
+  const tecnicoId = req.user!.userId;
+  const { rumbo } = req.body as { rumbo: number };
+  try {
+    const jornada = await jornadaActiva(tecnicoId);
+    if (!jornada) {
+      res.status(409).json({ error: "No tienes un recorrido activo.", sin_recorrido: true });
+      return;
+    }
+    const [ultimo] = await db
+      .select({ id: ubicaciones.id, tomada_at: ubicaciones.tomada_at })
+      .from(ubicaciones)
+      .where(eq(ubicaciones.jornada_id, jornada.id))
+      .orderBy(desc(ubicaciones.tomada_at))
+      .limit(1);
+    if (ultimo && Date.now() - ultimo.tomada_at.getTime() <= RUMBO_PUNTO_MAXIMO_MS) {
+      await db.update(ubicaciones).set({ rumbo }).where(eq(ubicaciones.id, ultimo.id));
+    }
+    avisarSeguimiento({ tipo: "rumbo", tecnico_id: tecnicoId, rumbo });
+    res.json({ ok: true });
+  } catch (error) {
+    logger.error("Recibir rumbo error", { error: (error as Error).message });
+    res.status(500).json({ error: "No se pudo guardar el rumbo" });
   }
 }

@@ -49,6 +49,14 @@ export function giro(a: number, b: number): number {
   return d > 180 ? 360 - d : d;
 }
 
+/** Cuánto tiene que girar el celular (en grados) para avisarle al panel */
+export const GIRO_MINIMO_AVISO = 15;
+
+/** ¿Vale la pena enviar este rumbo de la brújula? Si es el primero o giró 15° o más desde el último enviado. */
+export function debeEnviarRumbo(ultimoEnviado: number | null, nuevo: number): boolean {
+  return ultimoEnviado == null || giro(ultimoEnviado, nuevo) >= GIRO_MINIMO_AVISO;
+}
+
 /**
  * ¿Vale la pena guardar este punto en el recorrido?
  * - No, si implica moverse a más de 120 km/h desde el anterior (salto del GPS).

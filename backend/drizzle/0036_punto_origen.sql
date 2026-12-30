@@ -1,0 +1,1 @@
+ALTER TABLE "punto_ubicaciones" ADD COLUMN "origen" varchar(20) DEFAULT 'llegue' NOT NULL;

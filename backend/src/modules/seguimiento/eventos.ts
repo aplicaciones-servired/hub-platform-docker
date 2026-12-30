@@ -13,7 +13,8 @@ import { logger } from "../../lib/logger";
  * los avisos se tendrían que repartir entre ellos (por ejemplo con Redis).
  */
 
-export type TipoEventoSeguimiento = "ubicacion" | "visita" | "recorrido";
+/** ubicacion: se movió · visita: cambió de paso · recorrido: terminó · rumbo: giró el celular · punto: cambió un punto de venta */
+export type TipoEventoSeguimiento = "ubicacion" | "visita" | "recorrido" | "rumbo" | "punto";
 
 export interface EventoSeguimiento {
   tipo: TipoEventoSeguimiento;
@@ -21,6 +22,8 @@ export interface EventoSeguimiento {
   tecnico_id: string | null;
   /** Para "ubicacion": dónde está ahora, para mover el círculo sin esperar la recarga */
   punto?: { lat: number; lng: number; rumbo?: number | null; tomada_at: string };
+  /** Para "rumbo": hacia dónde mira ahora (0 a 359), para girar el cono sin recargar nada */
+  rumbo?: number;
 }
 
 const bus = new EventEmitter();

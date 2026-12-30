@@ -7,6 +7,7 @@ import { abrirRecorrido, esTecnico, VISITA_EN_CURSO } from "./seguimiento.contro
 import { estaEnLaSede, obtenerSede } from "./sede";
 import { avisarAlPunto, codigoCorto } from "../incidents/avisos";
 import { avisarSeguimiento } from "./eventos";
+import { guardarUbicacionPunto } from "./puntos";
 
 // Seguimiento de técnicos (TecniRuta): las VISITAS (tabla desplazamientos).
 // 1. El coordinador toca "Enviar a desplazamiento" en un ticket que ya tiene técnico → "enviado"
@@ -294,18 +295,18 @@ async function cambiarVisita(req: Request, res: Response, accion: AccionVisita):
       }
     }
 
-    // Al llegar, se guarda dónde queda el punto (la próxima visita ya lo muestra en el mapa)
+    // Al llegar, se guarda dónde queda el punto como PROVISIONAL (solo si no tiene una confirmada):
+    // si el técnico se queda 3 min en el sitio, se confirma sola (ver puntos.ts)
+    // Si guardar el punto falla, la llegada igual queda registrada: solo se anota en el log
     if (accion === "llegue") {
       const { lat, lng } = req.body as { lat?: number; lng?: number };
-      const ticket = await buscarTicket(visita.incident_id);
-      if (ticket && typeof lat === "number" && typeof lng === "number") {
-        await db
-          .insert(puntoUbicaciones)
-          .values({ user_id: ticket.user_id, lat, lng, actualizada_por_id: usuario.userId })
-          .onConflictDoUpdate({
-            target: puntoUbicaciones.user_id,
-            set: { lat, lng, actualizada_por_id: usuario.userId, actualizada_at: ahora },
-          });
+      try {
+        const ticket = await buscarTicket(visita.incident_id);
+        if (ticket && typeof lat === "number" && typeof lng === "number") {
+          await guardarUbicacionPunto(ticket.user_id, { lat, lng }, "llegue", usuario.userId);
+        }
+      } catch (error) {
+        logger.warn("No se pudo guardar la ubicación del punto al llegar", { error: (error as Error).message });
       }
     }
 

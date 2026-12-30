@@ -56,6 +56,11 @@ export class SeguimientoServicio {
   }
 
   /** "Iniciar ruta" en cualquier ticket mío (abre el recorrido si es el primero) */
+  /** Giró el celular: solo el rumbo (0 a 359), para que el cono del panel gire al instante */
+  async enviarRumbo(rumbo: number): Promise<void> {
+    await this.api.post("/seguimiento/rumbo", { rumbo });
+  }
+
   async iniciarRutaTicket(ticketId: string, salida: { lat: number; lng: number; direccion: string | null } | null): Promise<void> {
     await this.api.post(
       `/seguimiento/tickets/${ticketId}/iniciar-ruta`,

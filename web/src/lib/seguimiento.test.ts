@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  nombrePunto,
+  detallePunto,
   estadoTecnico,
   haceCuanto,
   hoyColombia,
@@ -189,3 +191,18 @@ describe("seguimiento: tramos y línea de tiempo del día", () => {
     expect(formatoDuracion(65 * 60 * 1000)).toBe("1 h 05 min");
   });
 });
+
+describe("puntos de venta", () => {
+  it("nombre con la sucursal y el detalle de dónde salió la ubicación", () => {
+    expect(nombrePunto({ sucursal: "315", nombre: "La Virgen" })).toBe("315 · La Virgen");
+    expect(detallePunto({ origen: "permanencia", actualizada_at: "2026-12-29T20:00:00.000Z", actualizada_por: "Andrés" })).toBe(
+      "Confirmado el 29/12 por Andrés"
+    );
+    // A las 8 p. m. del 31 en Colombia ya es 1 de enero en UTC: debe decir 31/12
+    expect(detallePunto({ origen: "manual", actualizada_at: "2027-01-01T01:00:00.000Z", actualizada_por: null })).toBe(
+      "Ajustado a mano el 31/12"
+    );
+    expect(detallePunto({ origen: null })).toBe("Sin ubicación");
+  });
+});
+

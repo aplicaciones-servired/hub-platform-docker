@@ -322,6 +322,9 @@ export const puntoUbicaciones = pgTable("punto_ubicaciones", {
     .primaryKey(),
   lat: doublePrecision("lat").notNull(),
   lng: doublePrecision("lng").notNull(),
+  // De dónde salió: "llegue" (provisional, al tocar Llegué), "permanencia" (el técnico se quedó
+  // 3 min en el mismo sitio: confirmado) o "manual" (el coordinador lo ubicó en el panel)
+  origen: varchar("origen", { length: 20 }).notNull().default("llegue"),
   actualizada_por_id: uuid("actualizada_por_id").references(() => users.id),
   actualizada_at: timestamp("actualizada_at").defaultNow().notNull(),
 });
